@@ -2585,13 +2585,17 @@
       manualSync(true);
     }
 
-    // ==================== ENHANCED ROI-BASED OCR PIPELINE ====================
+    // ==================== FAST ROI-BASED OCR PIPELINE ====================
     const VALID_TWO_LETTER_NAMES = new Set(["ЯН", "ИЯ", "АЯ", "ЮЙ", "ЛИ"]);
     const OCR_FIO_STOPWORDS = new Set([
       "ВОДИТЕЛЬСКОЕ", "УДОСТОВЕРЕНИЕ", "ГИБДД", "ОБЛ", "ОБЛАСТЬ",
       "КРАЙ", "РЕСП", "РЕСПУБЛИКА", "ГОРОД", "НИЖЕГОРОДСКАЯ",
       "УБРАТЬ", "ПРАВА", "СЕРВЕР", "ПОДПИСЬ", "СТАЖ", "КАТЕГОРИЯ"
     ]);
+
+    function prewarmOcrWorker() {
+      getOcrWorker().catch(() => {});
+    }
 
     async function getOcrWorker() {
       if (sharedOcrWorker) return sharedOcrWorker;
@@ -2660,13 +2664,13 @@
     }
 
     /**
-     * Автоматический поиск прямоугольника карточки В/У на общем фото монитора или скриншоте
+     * Поиск прямоугольника карточки В/У с реконструкцией левой границы (где находится тёмное фото водителя)
      */
     function detectLicenseCardBounds(fullCanvas, isLiveGuide = false) {
       const wOrig = fullCanvas.width;
       const hOrig = fullCanvas.height;
-      const sw = 180;
-      const sh = 180;
+      const sw = 160;
+      const sh = 160;
 
       const tmp = document.createElement("canvas");
       tmp.width = sw;
@@ -2678,36 +2682,27 @@
       const total = sw * sh;
       const lumArr = new Float32Array(total);
       const satArr = new Float32Array(total);
-      const rArr = new Uint8Array(total);
-      const gArr = new Uint8Array(total);
-      const bArr = new Uint8Array(total);
 
       for (let i = 0; i < total; i++) {
         const r = data[i * 4];
         const g = data[i * 4 + 1];
         const b = data[i * 4 + 2];
-        rArr[i] = r;
-        gArr[i] = g;
-        bArr[i] = b;
         lumArr[i] = 0.299 * r + 0.587 * g + 0.114 * b;
         satArr[i] = Math.max(r, g, b) - Math.min(r, g, b);
       }
 
       const sortedLum = Float32Array.from(lumArr).sort();
-      const p75Lum = sortedLum[Math.floor(total * 0.75)] || 150;
-      const lumThresh = Math.max(162, Math.min(205, p75Lum * 1.05));
+      const p70Lum = sortedLum[Math.floor(total * 0.70)] || 150;
+      const lumThresh = Math.max(155, Math.min(202, p70Lum * 1.03));
 
+      // Учитываем и розовую верхнюю, и зеленоватую нижнюю часть бланка В/У
       const rawMask = new Uint8Array(total);
       for (let i = 0; i < total; i++) {
-        const isCardBg =
-          lumArr[i] >= lumThresh &&
-          satArr[i] <= 58 &&
-          rArr[i] >= gArr[i] - 6 &&
-          rArr[i] >= bArr[i] + 1;
-        if (isCardBg) rawMask[i] = 1;
+        if (lumArr[i] >= lumThresh && satArr[i] <= 68) {
+          rawMask[i] = 1;
+        }
       }
 
-      // 1-px dilation склеивает тёмные строки текста внутри карточки
       const dilMask = new Uint8Array(rawMask);
       for (let y = 1; y < sh - 1; y++) {
         for (let x = 1; x < sw - 1; x++) {
@@ -2753,15 +2748,15 @@
           }
 
           const area = ptsX.length;
-          if (area < 100) continue;
+          if (area < 80) continue;
 
           ptsX.sort((a, b) => a - b);
           ptsY.sort((a, b) => a - b);
 
-          const x0 = Math.max(0, ptsX[Math.floor(area * 0.04)] - 1);
-          const x1 = Math.min(sw - 1, ptsX[Math.floor(area * 0.96)] + 1);
-          const y0 = Math.max(0, ptsY[Math.floor(area * 0.04)] - 1);
-          const y1 = Math.min(sh - 1, ptsY[Math.floor(area * 0.96)] + 1);
+          const x0 = Math.max(0, ptsX[Math.floor(area * 0.03)] - 1);
+          const x1 = Math.min(sw - 1, ptsX[Math.floor(area * 0.97)] + 1);
+          const y0 = Math.max(0, ptsY[Math.floor(area * 0.03)] - 1);
+          const y1 = Math.min(sh - 1, ptsY[Math.floor(area * 0.97)] + 1);
 
           const bw = (x1 - x0 + 1) * (wOrig / sw);
           const bh = (y1 - y0 + 1) * (hOrig / sh);
@@ -2769,15 +2764,27 @@
           const areaFrac = area / total;
           const fill = area / Math.max(1, (x1 - x0 + 1) * (y1 - y0 + 1));
 
-          if (areaFrac >= 0.025 && areaFrac <= 0.96 && ratio >= 1.12 && ratio <= 2.35 && fill >= 0.50) {
+          if (areaFrac >= 0.025 && areaFrac <= 0.96 && ratio >= 0.95 && ratio <= 2.35 && fill >= 0.48) {
             const score = area * fill;
             if (score > bestScore) {
               bestScore = score;
+              let rx0 = (x0 / sw) * wOrig;
+              const ry0 = (y0 / sh) * hOrig;
+              const rx1 = ((x1 + 1) / sw) * wOrig;
+              const ry1 = ((y1 + 1) / sh) * hOrig;
+              const curW = rx1 - rx0;
+              const curH = ry1 - ry0;
+
+              // Если левая часть карточки с тёмным фото отсеклась, восстанавливаем полную ширину (1.54 * H) от правого края
+              if (curW / Math.max(1, curH) < 1.40) {
+                rx0 = Math.max(0, rx1 - curH * 1.54);
+              }
+
               bestBox = {
-                x: Math.max(0, Math.floor((x0 / sw) * wOrig)),
-                y: Math.max(0, Math.floor((y0 / sh) * hOrig)),
-                w: Math.min(wOrig, Math.ceil(((x1 - x0 + 1) / sw) * wOrig)),
-                h: Math.min(hOrig, Math.ceil(((y1 - y0 + 1) / sh) * hOrig)),
+                x: Math.floor(rx0),
+                y: Math.floor(ry0),
+                w: Math.min(wOrig - Math.floor(rx0), Math.ceil(rx1 - rx0)),
+                h: Math.min(hOrig - Math.floor(ry0), Math.ceil(ry1 - ry0)),
                 detected: true
               };
             }
@@ -2801,35 +2808,29 @@
     }
 
     /**
-     * Вырезка конкретной зоны карточки (ФИО или № В/У), апскейл и подавление сетки монитора
+     * Быстрая вырезка и повышение контраста целевой зоны (ФИО или № В/У)
      */
-    function renderCroppedZone(sourceCanvas, rect, mode = "red_channel", minTargetWidth = 1150) {
+    function renderCroppedZone(sourceCanvas, rect, mode = "red_channel", targetWidth = 660) {
       const out = document.createElement("canvas");
-      const scale = Math.max(1.2, Math.min(3.5, minTargetWidth / Math.max(1, rect.w)));
+      const scale = Math.max(1.0, Math.min(2.6, targetWidth / Math.max(1, rect.w)));
       out.width = Math.max(1, Math.round(rect.w * scale));
       out.height = Math.max(1, Math.round(rect.h * scale));
 
       const ctx = out.getContext("2d", { willReadFrequently: true });
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
-      if ("filter" in ctx) {
-        ctx.filter = "blur(0.45px)";
-      }
       ctx.drawImage(
         sourceCanvas,
         rect.x, rect.y, rect.w, rect.h,
         0, 0, out.width, out.height
       );
-      if ("filter" in ctx) {
-        ctx.filter = "none";
-      }
 
       const imgData = ctx.getImageData(0, 0, out.width, out.height);
       const data = imgData.data;
 
       let sumVal = 0;
       let sampleCount = 0;
-      for (let i = 0; i < data.length; i += 32) {
+      for (let i = 0; i < data.length; i += 48) {
         const r = data[i];
         const g = data[i + 1];
         const b = data[i + 2];
@@ -2871,11 +2872,8 @@
       if (pure.length < 2) return false;
       const up = pure.toUpperCase();
       if (OCR_FIO_STOPWORDS.has(up)) return false;
-      // Отбрасываем обрывки без гласных (например "Сс")
       if (!/[АЕЁИОУЫЭЮЯ]/i.test(pure)) return false;
-      // Отбрасываем повторяющиеся одинаковые буквы ("Аа", "Ии")
       if (/^([А-ЯЁ])\1+$/i.test(pure)) return false;
-      // Слова из 2 букв допускаем только для реальных коротких имён ("Ян", "Ия", "Ая", "Юй", "Ли")
       if (pure.length === 2 && !VALID_TWO_LETTER_NAMES.has(up)) return false;
       return true;
     }
@@ -2893,9 +2891,6 @@
         .trim();
     }
 
-    /**
-     * Парсинг ФИО из выделенной верхней правой зоны карточки (пункты 1 и 2)
-     */
     function extractStrictFioFromText(rawText) {
       const rawLines = String(rawText || "")
         .split(/\r?\n/)
@@ -2931,7 +2926,6 @@
         const cyrLen = cyrOnly.replace(/[^А-ЯЁа-яё]/g, "").length;
         const latLen = latOnly.replace(/[^A-Za-z]/g, "").length;
 
-        // Строки с латиницей (FOMIN, GENNADIY PETROVICH) сохраняем отдельно и не смешиваем с кириллицей
         if (cyrLen >= 3 && cyrLen >= latLen) {
           const cleanCyr = capitalizeFioWords(cyrOnly);
           if (cleanCyr) {
@@ -3070,9 +3064,6 @@
       };
     }
 
-    /**
-     * Сверка распознанных данных со списком водителей в базе (восстанавливает ФИО или 1 цифру номера)
-     */
     function reconcileOcrWithDatabase(parsed) {
       if (!parsed) return null;
       const active = getActiveRecords();
@@ -3080,7 +3071,6 @@
 
       const result = Object.assign({}, parsed);
 
-      // 1. Если 10-значный № В/У точно совпал с базой — проверяем/восстанавливаем эталонное ФИО
       if (result.license_compact && result.license_compact.length === 10) {
         const exactLicRec = active.find(r => licenseMatches(result.license_compact, r.license_num));
         if (exactLicRec && exactLicRec.fio) {
@@ -3092,7 +3082,6 @@
         }
       }
 
-      // 2. Если ФИО совпало с базой, а в 10-значном № В/У ошиблась 1 цифра — исправляем её
       if (result.fio && result.fio.split(/\s+/).length >= 2 && result.license_compact && result.license_compact.length === 10) {
         const fuzzyCandidates = active.filter(r => {
           const rDigits = normalizeLicenseDigits(r.license_num);
@@ -3117,29 +3106,29 @@
     }
 
     /**
-     * Распознавание одного кадра/изображения по зонам (карточка -> ФИО + № В/У + фоллбэк)
+     * Быстрое распознавание карточки В/У по точным зонам (ФИО + № В/У)
      */
     async function recognizeCardFromCanvas(fullCanvas, isLiveGuide = false, onStep = null) {
       const card = detectLicenseCardBounds(fullCanvas, isLiveGuide);
 
       // Зона 1: ФИО (пункты 1 и 2 в верхней правой части карточки)
       const fioRect = {
-        x: card.x + Math.round(card.w * 0.37),
-        y: card.y + Math.round(card.h * 0.15),
+        x: card.x + Math.round(card.w * 0.36),
+        y: card.y + Math.round(card.h * 0.14),
         w: Math.round(card.w * 0.61),
-        h: Math.round(card.h * 0.33)
+        h: Math.round(card.h * 0.32)
       };
 
-      // Зона 2: № В/У (пункт 5 в нижней правой части карточки)
+      // Зона 2: № В/У (пункт 5: XX XX XXXXXX)
       const numRect = {
-        x: card.x + Math.round(card.w * 0.37),
-        y: card.y + Math.round(card.h * 0.60),
-        w: Math.round(card.w * 0.58),
-        h: Math.round(card.h * 0.22)
+        x: card.x + Math.round(card.w * 0.35),
+        y: card.y + Math.round(card.h * 0.65),
+        w: Math.round(card.w * 0.59),
+        h: Math.round(card.h * 0.16)
       };
 
       if (onStep) onStep("⏳ Считывание ФИО (зона 1–2)...");
-      const fioCanvas = renderCroppedZone(fullCanvas, fioRect, "red_channel", 1150);
+      const fioCanvas = renderCroppedZone(fullCanvas, fioRect, "red_channel", 680);
       const fioRes = await recognizeCanvas(fioCanvas, {
         tessedit_pageseg_mode: "6",
         tessedit_char_whitelist: ""
@@ -3147,17 +3136,17 @@
       let fio = extractStrictFioFromText((fioRes && fioRes.data && fioRes.data.text) || "");
 
       if (onStep) onStep("⏳ Считывание номера В/У (зона 5)...");
-      const numCanvas = renderCroppedZone(fullCanvas, numRect, "red_channel", 1100);
+      const numCanvas = renderCroppedZone(fullCanvas, numRect, "red_channel", 600);
       const numRes = await recognizeCanvas(numCanvas, {
         tessedit_pageseg_mode: "6",
         tessedit_char_whitelist: "0123456789 .:-ОоЗзБбВвЧчlI"
       });
       let licObj = extractStrictLicenseFromText((numRes && numRes.data && numRes.data.text) || "");
 
-      // Если ФИО или номер считались не полностью — второй проход по всей вырезанной карточке
+      // Фоллбэк запускается только если одно из полей не считалось
       if (!fio || fio.split(/\s+/).length < 2 || !licObj.license_compact || licObj.license_compact.length < 10) {
-        if (onStep) onStep("⏳ Уточнение по всей карточке В/У...");
-        const cardCanvas = renderCroppedZone(fullCanvas, card, "grayscale", 1450);
+        if (onStep) onStep("⏳ Уточнение по карточке В/У...");
+        const cardCanvas = renderCroppedZone(fullCanvas, card, "grayscale", 860);
         const cardRes = await recognizeCanvas(cardCanvas, {
           tessedit_pageseg_mode: "6",
           tessedit_char_whitelist: ""
@@ -3251,6 +3240,7 @@
     }
 
     function triggerQuickOcr(mode) {
+      prewarmOcrWorker();
       if (mode === "camera") {
         document.getElementById("file-ocr-camera").click();
       } else {
@@ -3259,6 +3249,7 @@
     }
 
     async function toggleLiveCamera() {
+      prewarmOcrWorker();
       const video = document.getElementById("ocr-video");
       const img = document.getElementById("ocr-preview-img");
       const placeholder = document.getElementById("camera-placeholder");
@@ -3309,15 +3300,14 @@
         return;
       }
 
-      // Снимаем серию из 3 кадров для подавления мерцания и муара монитора
       const frames = [];
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 2; i++) {
         const c = document.createElement("canvas");
         c.width = video.videoWidth;
         c.height = video.videoHeight;
         c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
         frames.push(c);
-        if (i < 2) await new Promise(r => setTimeout(r, 180));
+        if (i < 1) await new Promise(r => setTimeout(r, 150));
       }
 
       const dataUrl = frames[frames.length - 1].toDataURL("image/png");
@@ -3335,31 +3325,25 @@
       }
 
       try {
-        const fioVotes = new Map();
-        const licVotes = new Map();
+        let bestFio = "";
+        let bestLic = "";
 
         for (let i = 0; i < frames.length; i++) {
-          prog.textContent = `⏳ Анализ кадра ${i + 1} из ${frames.length}...`;
+          prog.textContent = `⏳ Быстрое сканирование кадра ${i + 1}...`;
           const res = await recognizeCardFromCanvas(frames[i], true);
           if (!res) continue;
 
-          if (res.fio) {
-            fioVotes.set(res.fio, (fioVotes.get(res.fio) || 0) + 1);
+          if (res.fio && res.fio.split(/\s+/).length >= bestFio.split(/\s+/).filter(Boolean).length) {
+            bestFio = res.fio;
           }
           if (res.license_compact && res.license_compact.length === 10) {
-            licVotes.set(res.license_compact, (licVotes.get(res.license_compact) || 0) + 1);
+            bestLic = res.license_compact;
           }
 
-          // Если первые 2 кадра полностью совпали — завершаем досрочно
-          const topFioCount = Math.max(0, ...fioVotes.values());
-          const topLicCount = Math.max(0, ...licVotes.values());
-          if (topFioCount >= 2 && topLicCount >= 2) break;
+          if (bestFio.split(/\s+/).filter(Boolean).length >= 2 && bestLic.length === 10) {
+            break;
+          }
         }
-
-        const bestFio = [...fioVotes.entries()]
-          .sort((a, b) => (b[1] - a[1]) || (b[0].split(/\s+/).length - a[0].split(/\s+/).length))[0]?.[0] || "";
-        const bestLic = [...licVotes.entries()]
-          .sort((a, b) => b[1] - a[1])[0]?.[0] || "";
 
         if (!bestFio && !bestLic) {
           displayOcrOutcome(null);
@@ -3406,7 +3390,7 @@
         return;
       }
 
-      prog.textContent = "⏳ Поиск карточки В/У и улучшение чёткости...";
+      prog.textContent = "⏳ Поиск карточки В/У...";
       try {
         const fullCanvas = await loadSourceToCanvas(imageSrc);
         const parsed = await recognizeCardFromCanvas(fullCanvas, false, stepTxt => {
@@ -3554,6 +3538,9 @@
       document.querySelectorAll(".nav-item").forEach(el => el.classList.remove("active"));
       document.getElementById(`tab-${tabName}`).classList.add("active");
       document.getElementById(`nav-${tabName}`).classList.add("active");
+      if (tabName === "ocr") {
+        prewarmOcrWorker();
+      }
       if (tabName === "db") {
         renderDatabaseSelectors();
         renderRecords();
@@ -3585,6 +3572,9 @@
       renderSettings();
       refreshUI();
       onIdentityChange();
+
+      // Фоновый прогрев OCR-движка через 1.5 сек после запуска, чтобы фото сканировались мгновенно
+      setTimeout(prewarmOcrWorker, 1500);
 
       const activeDb = getActiveDatabase();
       if (activeDb && activeDb.url) {
