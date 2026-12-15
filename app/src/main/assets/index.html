@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0D1322" />
+  <meta id="meta-theme-color" name="theme-color" content="#0D1322" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -11,14 +11,54 @@
   <title>АИУС ГИБДД — База должников газмяса (GreenTech RP)</title>
   <link id="pwa-manifest" rel="manifest" href="" />
   <link id="app-icon" rel="icon" type="image/svg+xml" href="" />
+
+  <!-- Instant Theme Bootstrap (prevents flash before body renders) -->
+  <script>
+    (function() {
+      try {
+        var raw = localStorage.getItem("gazmyas_gai_config_v1");
+        var cfg = raw ? JSON.parse(raw) : {};
+        var mode = cfg.theme_mode || "auto";
+        var isDark;
+        if (mode === "dark") {
+          isDark = true;
+        } else if (mode === "light") {
+          isDark = false;
+        } else if (window.AndroidNative && typeof window.AndroidNative.isSystemDarkMode === "function") {
+          isDark = !!window.AndroidNative.isSystemDarkMode();
+        } else {
+          isDark = !(window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
+        }
+        var eff = isDark ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", eff);
+        var meta = document.getElementById("meta-theme-color");
+        if (meta) meta.setAttribute("content", eff === "light" ? "#FFFFFF" : "#0D1322");
+        if (window.AndroidNative && typeof window.AndroidNative.setSystemBarTheme === "function") {
+          window.AndroidNative.setSystemBarTheme(isDark);
+        }
+      } catch (e) {}
+    })();
+  </script>
+
   <style>
-    :root {
+    :root,
+    [data-theme="dark"] {
       --bg-main: #080C14;
-      --bg-header: #0D1322;
+      --bg-header: linear-gradient(180deg, #0F172A 0%, #0D1322 100%);
+      --bg-nav: #0D1322;
       --bg-card: #111827;
       --bg-card-alt: #151F32;
       --bg-input: #182235;
       --bg-hover: #23314D;
+      --bg-viol: rgba(15, 23, 42, 0.72);
+      --bg-repeat-card: #1C1017;
+      --border-repeat-card: #7F1D1D;
+      --bg-selected: #172554;
+      --bg-hint: rgba(30, 41, 59, 0.55);
+      --bg-camera: #030712;
+      --bg-toast: #1E293B;
+      --text-toast: #F8FAFC;
+
       --border-subtle: #1F2B3E;
       --border-light: #334155;
       --border-focus: #3B82F6;
@@ -26,17 +66,100 @@
       --text-primary: #F8FAFC;
       --text-secondary: #94A3B8;
       --text-muted: #64748B;
+      --text-viol: #E2E8F0;
+      --text-dossier: #CBD5E1;
 
       --accent-blue: #2563EB;
       --accent-blue-hover: #1D4ED8;
+      --accent-blue-text: #93C5FD;
+      --nav-active: #60A5FA;
+
       --accent-green: #059669;
       --accent-green-hover: #047857;
+      --accent-green-text: #6EE7B7;
+
       --accent-red: #DC2626;
       --accent-red-bg: #3B0D14;
       --accent-red-text: #FCA5A5;
+
       --accent-ok-bg: #063729;
       --accent-ok-text: #6EE7B7;
-      --accent-amber: #F59E0B;
+
+      --badge-ok-bg: #064E3B;
+      --badge-ok-text: #6EE7B7;
+      --badge-rep-bg: #7F1D1D;
+      --badge-rep-text: #FCA5A5;
+
+      --warn-box-border: #F59E0B;
+      --warn-box-bg: rgba(120, 53, 15, 0.25);
+      --warn-box-text: #FDE68A;
+
+      --stat-total: #60A5FA;
+      --stat-repeat: #F87171;
+      --stat-today: #34D399;
+
+      --shadow-header: 0 4px 20px rgba(0, 0, 0, 0.45);
+      --shadow-card: none;
+    }
+
+    [data-theme="light"] {
+      --bg-main: #F1F5F9;
+      --bg-header: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+      --bg-nav: #FFFFFF;
+      --bg-card: #FFFFFF;
+      --bg-card-alt: #F1F5F9;
+      --bg-input: #F8FAFC;
+      --bg-hover: #E2E8F0;
+      --bg-viol: #F1F5F9;
+      --bg-repeat-card: #FEF2F2;
+      --border-repeat-card: #FCA5A5;
+      --bg-selected: #EFF6FF;
+      --bg-hint: #F8FAFC;
+      --bg-camera: #0F172A;
+      --bg-toast: #0F172A;
+      --text-toast: #F8FAFC;
+
+      --border-subtle: #E2E8F0;
+      --border-light: #CBD5E1;
+      --border-focus: #2563EB;
+
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --text-muted: #64748B;
+      --text-viol: #1E293B;
+      --text-dossier: #334155;
+
+      --accent-blue: #2563EB;
+      --accent-blue-hover: #1D4ED8;
+      --accent-blue-text: #1D4ED8;
+      --nav-active: #2563EB;
+
+      --accent-green: #059669;
+      --accent-green-hover: #047857;
+      --accent-green-text: #047857;
+
+      --accent-red: #DC2626;
+      --accent-red-bg: #FEE2E2;
+      --accent-red-text: #991B1B;
+
+      --accent-ok-bg: #ECFDF5;
+      --accent-ok-text: #065F46;
+
+      --badge-ok-bg: #D1FAE5;
+      --badge-ok-text: #065F46;
+      --badge-rep-bg: #FEE2E2;
+      --badge-rep-text: #991B1B;
+
+      --warn-box-border: #D97706;
+      --warn-box-bg: #FFFBEB;
+      --warn-box-text: #92400E;
+
+      --stat-total: #2563EB;
+      --stat-repeat: #DC2626;
+      --stat-today: #059669;
+
+      --shadow-header: 0 2px 12px rgba(15, 23, 42, 0.08);
+      --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.05);
     }
 
     * {
@@ -54,6 +177,7 @@
       line-height: 1.4;
       min-height: 100vh;
       overscroll-behavior-y: contain;
+      transition: background-color 0.2s ease, color 0.2s ease;
     }
 
     body {
@@ -65,10 +189,10 @@
       position: sticky;
       top: 0;
       z-index: 50;
-      background: linear-gradient(180deg, #0F172A 0%, var(--bg-header) 100%);
+      background: var(--bg-header);
       border-bottom: 1px solid var(--border-subtle);
       padding: calc(10px + env(safe-area-inset-top)) 14px 10px 14px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+      box-shadow: var(--shadow-header);
     }
 
     .header-top {
@@ -89,14 +213,14 @@
       width: 36px;
       height: 36px;
       border-radius: 10px;
-      background: linear-gradient(135deg, #1D4ED8 0%, #0F172A 100%);
+      background: linear-gradient(135deg, #2563EB 0%, #1E3A8A 100%);
       border: 1px solid #3B82F6;
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 18px;
       flex-shrink: 0;
-      box-shadow: 0 2px 10px rgba(37, 99, 235, 0.35);
+      box-shadow: 0 2px 10px rgba(37, 99, 235, 0.3);
     }
 
     .brand-titles {
@@ -141,6 +265,12 @@
       gap: 5px;
       cursor: pointer;
       white-space: nowrap;
+      max-width: 145px;
+    }
+
+    .pill-btn span:last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .pill-btn:active {
@@ -154,6 +284,7 @@
       border-radius: 50%;
       background: #F59E0B;
       display: inline-block;
+      flex-shrink: 0;
     }
 
     .sync-dot.ok { background: #10B981; box-shadow: 0 0 8px #10B981; }
@@ -216,6 +347,8 @@
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
       padding: 10px 12px 4px 12px;
+      max-width: 720px;
+      margin: 0 auto;
     }
 
     .stat-card {
@@ -224,6 +357,7 @@
       border-radius: 12px;
       padding: 8px 10px;
       text-align: center;
+      box-shadow: var(--shadow-card);
     }
 
     .stat-val {
@@ -260,6 +394,7 @@
       border-radius: 14px;
       padding: 14px;
       margin-bottom: 12px;
+      box-shadow: var(--shadow-card);
     }
 
     .card-title {
@@ -267,11 +402,12 @@
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.5px;
-      color: #93C5FD;
+      color: var(--accent-blue-text);
       margin: 0 0 10px 0;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
     }
 
     .recidivism-box {
@@ -323,7 +459,7 @@
       font-size: 14px;
       font-family: inherit;
       outline: none;
-      transition: border-color 0.15s;
+      transition: border-color 0.15s, background-color 0.2s;
     }
 
     input:focus, select:focus, textarea:focus {
@@ -340,7 +476,7 @@
     .ru-plate {
       display: inline-flex;
       align-items: stretch;
-      background: #F8FAFC;
+      background: #FFFFFF;
       color: #0F172A;
       border: 2px solid #1E293B;
       border-radius: 6px;
@@ -349,7 +485,7 @@
       height: 38px;
       flex-shrink: 0;
       overflow: hidden;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
     }
 
     .ru-plate-main {
@@ -390,7 +526,7 @@
     .chip-btn {
       background: var(--bg-card-alt);
       border: 1px solid var(--border-light);
-      color: #CBD5E1;
+      color: var(--text-primary);
       border-radius: 8px;
       padding: 6px 10px;
       font-size: 12px;
@@ -446,7 +582,51 @@
       margin-bottom: 12px;
     }
 
+    /* THEME SEGMENT CONTROL */
+    .theme-segment {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--bg-input);
+      padding: 4px;
+      border-radius: 11px;
+      border: 1px solid var(--border-light);
+    }
+
+    .theme-opt {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 8px 6px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .theme-opt.active {
+      background: var(--accent-blue);
+      color: #FFFFFF;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
+    }
+
     /* DATABASE LIST CARDS */
+    .db-switcher-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .db-switcher-bar select {
+      padding: 7px 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
     .search-bar {
       display: flex;
       gap: 8px;
@@ -458,7 +638,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      margin-bottom: 10px;
+      margin-bottom: 2px;
       font-size: 12px;
       color: var(--text-secondary);
     }
@@ -477,16 +657,18 @@
       border-radius: 13px;
       padding: 12px;
       margin-bottom: 9px;
+      box-shadow: var(--shadow-card);
     }
 
     .record-card.repeat {
-      background: #1C1017;
-      border-color: #7F1D1D;
+      background: var(--bg-repeat-card);
+      border-color: var(--border-repeat-card);
     }
 
     .record-card.flashing {
       background: #7F1D1D;
       border: 2px solid #FCA5A5;
+      color: #FFFFFF;
     }
 
     .rec-top {
@@ -505,13 +687,13 @@
       font-weight: 700;
     }
 
-    .badge-ok { background: #064E3B; color: #6EE7B7; }
-    .badge-rep { background: #7F1D1D; color: #FCA5A5; }
+    .badge-ok { background: var(--badge-ok-bg); color: var(--badge-ok-text); }
+    .badge-rep { background: var(--badge-rep-bg); color: var(--badge-rep-text); }
     .badge-plate {
-      background: #F8FAFC;
+      background: #FFFFFF;
       color: #0F172A;
       font-family: Consolas, monospace;
-      border: 1px solid #475569;
+      border: 1px solid #64748B;
     }
 
     .rec-fio {
@@ -521,6 +703,12 @@
       margin-bottom: 2px;
     }
 
+    .record-card.flashing .rec-fio,
+    .record-card.flashing .rec-sub,
+    .record-card.flashing .rec-insp {
+      color: #FFFFFF;
+    }
+
     .rec-sub {
       font-size: 12px;
       color: var(--text-secondary);
@@ -528,12 +716,12 @@
     }
 
     .rec-viol {
-      background: rgba(15, 23, 42, 0.65);
+      background: var(--bg-viol);
       border-left: 3px solid #3B82F6;
       padding: 6px 8px;
       border-radius: 6px;
       font-size: 12.5px;
-      color: #E2E8F0;
+      color: var(--text-viol);
       margin-bottom: 8px;
     }
 
@@ -563,7 +751,7 @@
     .camera-box {
       position: relative;
       width: 100%;
-      background: #030712;
+      background: var(--bg-camera);
       border: 1px solid var(--border-light);
       border-radius: 12px;
       overflow: hidden;
@@ -605,9 +793,10 @@
 
     .ocr-progress {
       font-size: 12px;
-      color: #93C5FD;
+      color: var(--accent-blue-text);
       margin: 8px 0;
       min-height: 18px;
+      font-weight: 600;
     }
 
     .ocr-result-box {
@@ -625,12 +814,12 @@
       left: 0;
       right: 0;
       z-index: 60;
-      background: var(--bg-header);
+      background: var(--bg-nav);
       border-top: 1px solid var(--border-subtle);
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       padding-bottom: env(safe-area-inset-bottom);
-      box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.18);
     }
 
     .nav-item {
@@ -654,7 +843,7 @@
     }
 
     .nav-item.active {
-      color: #60A5FA;
+      color: var(--nav-active);
     }
 
     /* MODAL */
@@ -663,7 +852,7 @@
       position: fixed;
       inset: 0;
       z-index: 100;
-      background: rgba(2, 6, 23, 0.82);
+      background: rgba(2, 6, 23, 0.78);
       padding: 16px;
       align-items: center;
       justify-content: center;
@@ -683,7 +872,7 @@
       max-height: 86vh;
       overflow-y: auto;
       padding: 16px;
-      box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
     }
 
     .modal-head {
@@ -726,14 +915,14 @@
       left: 50%;
       transform: translateX(-50%) translateY(-16px);
       z-index: 120;
-      background: #1E293B;
-      color: #F8FAFC;
+      background: var(--bg-toast);
+      color: var(--text-toast);
       border: 1px solid #3B82F6;
       padding: 9px 16px;
       border-radius: 999px;
       font-size: 12.5px;
       font-weight: 700;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.6);
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
       opacity: 0;
       pointer-events: none;
       transition: all 0.2s ease;
@@ -758,18 +947,36 @@
     }
 
     .insp-list-item.selected {
-      border-color: #3B82F6;
-      background: #172554;
+      border-color: var(--border-focus);
+      background: var(--bg-selected);
     }
 
     .hint-box {
-      background: rgba(30, 41, 59, 0.55);
+      background: var(--bg-hint);
       border: 1px solid var(--border-light);
       border-radius: 10px;
       padding: 10px 12px;
       font-size: 12px;
       color: var(--text-secondary);
       line-height: 1.45;
+    }
+
+    .warn-box {
+      background: var(--warn-box-bg);
+      border: 1px solid var(--warn-box-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: var(--warn-box-text);
+      line-height: 1.45;
+    }
+
+    .add-db-panel {
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-light);
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 10px;
     }
   </style>
 </head>
@@ -782,13 +989,13 @@
         <div class="brand-shield">🛡️</div>
         <div class="brand-titles">
           <div class="brand-title">АИУС ГИБДД • Android</div>
-          <div class="brand-sub">База должников газмяса | GreenTech RP</div>
+          <div class="brand-sub" id="header-db-sub">Основная база (GreenTech ДПС)</div>
         </div>
       </div>
       <div class="header-actions">
-        <button class="pill-btn" id="btn-sync-pill" onclick="manualSync(false)" title="Синхронизировать с общей базой">
+        <button class="pill-btn" id="btn-sync-pill" onclick="manualSync(false)" title="Синхронизировать с выбранной базой">
           <span class="sync-dot" id="sync-dot"></span>
-          <span id="sync-status-txt">Локально</span>
+          <span id="sync-status-txt">Подкл...</span>
         </button>
         <button class="pill-btn" id="btn-insp-pill" onclick="switchTab('settings')" title="Выбрать инспектора">
           👮 <span id="header-insp-txt">Нет экипажа</span>
@@ -810,15 +1017,15 @@
   <!-- STATS BAR -->
   <div class="stats-grid">
     <div class="stat-card">
-      <div class="stat-val" id="stat-total" style="color:#60A5FA;">0</div>
+      <div class="stat-val" id="stat-total" style="color:var(--stat-total);">0</div>
       <div class="stat-lbl">Всего в базе</div>
     </div>
     <div class="stat-card">
-      <div class="stat-val" id="stat-repeat" style="color:#F87171;">0</div>
+      <div class="stat-val" id="stat-repeat" style="color:var(--stat-repeat);">0</div>
       <div class="stat-lbl">Повторных</div>
     </div>
     <div class="stat-card">
-      <div class="stat-val" id="stat-today" style="color:#34D399;">0</div>
+      <div class="stat-val" id="stat-today" style="color:var(--stat-today);">0</div>
       <div class="stat-lbl">За сегодня</div>
     </div>
   </div>
@@ -830,7 +1037,7 @@
       <div class="card">
         <div class="card-title">
           <span>Регистрация устного предупреждения</span>
-          <span id="form-dept-badge" style="font-size:11px; color:#64748B;">GREENTECH-DPS</span>
+          <span id="form-dept-badge" style="font-size:11px; color:var(--text-muted);">GREENTECH-DPS</span>
         </div>
 
         <div class="ocr-quick-bar">
@@ -901,6 +1108,10 @@
     <!-- ==================== TAB 2: DATABASE ==================== -->
     <section class="tab-page" id="tab-db">
       <div class="card" style="padding:10px 12px;">
+        <div class="db-switcher-bar">
+          <span style="font-size:12px; font-weight:700; color:var(--text-secondary); white-space:nowrap;">🗄️ База:</span>
+          <select id="quick-db-select" onchange="onSelectDatabase(this.value)"></select>
+        </div>
         <div class="search-bar">
           <input type="text" id="inp-search" placeholder="🔍 Поиск: ФИО, № В/У, ГРЗ, авто, инспектор..." oninput="renderRecords()" />
           <button type="button" class="btn btn-dark btn-sm" onclick="manualSync(false)" title="Синхронизировать">🔄</button>
@@ -922,7 +1133,7 @@
       <div class="card">
         <div class="card-title">
           <span>Авто-сканер В/У (OCR)</span>
-          <span style="font-size:11px; color:#34D399;">GreenTech RP</span>
+          <span style="font-size:11px; color:var(--accent-green-text);">GreenTech RP</span>
         </div>
 
         <p style="font-size:12px; color:var(--text-secondary); margin:0 0 10px 0;">
@@ -930,7 +1141,7 @@
         </p>
 
         <div class="camera-box" id="camera-box">
-          <div id="camera-placeholder" style="text-align:center; padding:20px; color:var(--text-muted);">
+          <div id="camera-placeholder" style="text-align:center; padding:20px; color:#94A3B8;">
             <div style="font-size:32px; margin-bottom:6px;">🪪</div>
             <div>Камера не активна или фото не выбрано</div>
           </div>
@@ -959,7 +1170,7 @@
         <div class="ocr-progress" id="ocr-progress">Готов к распознаванию В/У.</div>
 
         <div class="ocr-result-box" id="ocr-result-box" style="display:none;">
-          <div style="font-size:11px; color:#93C5FD; font-weight:700; margin-bottom:4px;">РАСПОЗНАННЫЕ ДАННЫЕ В/У:</div>
+          <div style="font-size:11px; color:var(--accent-blue-text); font-weight:700; margin-bottom:4px;">РАСПОЗНАННЫЕ ДАННЫЕ В/У:</div>
           <div id="ocr-parsed-text" style="font-size:13.5px; font-weight:700; margin-bottom:8px;"></div>
           <div id="ocr-match-status" style="font-size:12.5px; margin-bottom:10px;"></div>
           <button type="button" class="btn btn-blue btn-block btn-sm" onclick="transferOcrToForm()">
@@ -969,8 +1180,96 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 4: INSPECTOR & CLOUD SETTINGS ==================== -->
+    <!-- ==================== TAB 4: INSPECTOR, DATABASES & THEME SETTINGS ==================== -->
     <section class="tab-page" id="tab-settings">
+
+      <!-- THEME SELECTOR -->
+      <div class="card">
+        <div class="card-title">
+          <span>🎨 Оформление приложения</span>
+          <span id="theme-active-badge" style="font-size:11px; color:var(--text-muted);">Авто</span>
+        </div>
+        <div class="theme-segment">
+          <button type="button" class="theme-opt active" id="theme-btn-auto" onclick="setThemeMode('auto')">🌓 Авто (телефон)</button>
+          <button type="button" class="theme-opt" id="theme-btn-light" onclick="setThemeMode('light')">☀️ Светлая</button>
+          <button type="button" class="theme-opt" id="theme-btn-dark" onclick="setThemeMode('dark')">🌙 Тёмная</button>
+        </div>
+      </div>
+
+      <!-- DATABASE LIST MANAGER -->
+      <div class="card">
+        <div class="card-title">
+          <span>🗄️ Выбор базы данных из списка</span>
+        </div>
+
+        <div class="form-group">
+          <label class="field-lbl" for="cfg-db-select">Активная база данных</label>
+          <select id="cfg-db-select" onchange="onSelectDatabase(this.value)"></select>
+        </div>
+
+        <div class="form-group">
+          <label class="field-lbl" for="cfg-db-name">Название выбранной базы</label>
+          <input type="text" id="cfg-db-name" placeholder="Основная база (GreenTech ДПС)" />
+        </div>
+
+        <div class="form-group">
+          <label class="field-lbl" for="cfg-sync-url">Адрес базы (Google Apps Script Web App / Firebase)</label>
+          <input type="url" id="cfg-sync-url" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+
+        <div class="form-group">
+          <label class="field-lbl" for="cfg-dept-code">Код подразделения (лист таблицы)</label>
+          <input type="text" id="cfg-dept-code" placeholder="GREENTECH-DPS" />
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:8px;">
+          <button type="button" class="btn btn-green btn-sm" onclick="saveSelectedDatabase()">
+            💾 Сохранить и синхр.
+          </button>
+          <button type="button" class="btn btn-blue btn-sm" onclick="toggleAddDbPanel()">
+            ➕ Добавить базу
+          </button>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+          <button type="button" class="btn btn-dark btn-sm" onclick="shareConfigCode()">
+            🔗 Код для коллег
+          </button>
+          <button type="button" class="btn btn-dark btn-sm" id="btn-del-reset-db" onclick="deleteOrResetSelectedDb()">
+            🔄 Сброс основной
+          </button>
+        </div>
+
+        <!-- ADD NEW DATABASE PANEL -->
+        <div class="add-db-panel" id="add-db-panel" style="display:none;">
+          <div style="font-size:12px; font-weight:800; color:var(--accent-blue-text); margin-bottom:8px;">
+            НОВАЯ БАЗА ДАННЫХ В СПИСОК
+          </div>
+          <div class="form-group">
+            <label class="field-lbl" for="new-db-name">Название (например: Резервная база / СБ)</label>
+            <input type="text" id="new-db-name" placeholder="База 2-го батальона" />
+          </div>
+          <div class="form-group">
+            <label class="field-lbl" for="new-db-url">URL скрипта или Firebase</label>
+            <input type="url" id="new-db-url" placeholder="https://script.google.com/macros/s/.../exec" />
+          </div>
+          <div class="form-group">
+            <label class="field-lbl" for="new-db-dept">Код подразделения</label>
+            <input type="text" id="new-db-dept" value="GREENTECH-DPS" />
+          </div>
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+            <button type="button" class="btn btn-green btn-sm" onclick="confirmAddDatabase()">✅ Добавить и выбрать</button>
+            <button type="button" class="btn btn-dark btn-sm" onclick="toggleAddDbPanel(false)">Отмена</button>
+          </div>
+        </div>
+
+        <div style="margin-top:8px;">
+          <button type="button" class="btn btn-dark btn-block btn-sm" onclick="importConfigCode()">
+            📥 Вставить код настройки от коллеги
+          </button>
+        </div>
+      </div>
+
       <!-- INSPECTOR MANAGER -->
       <div class="card">
         <div class="card-title">
@@ -994,42 +1293,10 @@
         </button>
       </div>
 
-      <!-- CLOUD SYNC SETTINGS -->
+      <!-- TOOLS & EXPORT -->
       <div class="card">
         <div class="card-title">
-          <span>🌐 Общая облачная база отдела</span>
-        </div>
-
-        <div class="form-group">
-          <label class="field-lbl" for="cfg-sync-url">Ссылка на Google Apps Script Web App или Firebase</label>
-          <input type="url" id="cfg-sync-url" placeholder="https://script.google.com/macros/s/.../exec" />
-        </div>
-
-        <div class="form-group">
-          <label class="field-lbl" for="cfg-dept-code">Код подразделения (лист таблицы)</label>
-          <input type="text" id="cfg-dept-code" placeholder="GREENTECH-DPS" />
-        </div>
-
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:8px;">
-          <button type="button" class="btn btn-green btn-sm" onclick="saveCloudSettings()">
-            💾 Сохранить и синхр.
-          </button>
-          <button type="button" class="btn btn-dark btn-sm" onclick="shareConfigCode()">
-            🔗 Код для коллег
-          </button>
-        </div>
-
-        <div style="margin-top:8px;">
-          <button type="button" class="btn btn-dark btn-block btn-sm" onclick="importConfigCode()">
-            📥 Вставить код настройки от коллеги
-          </button>
-        </div>
-      </div>
-
-      <!-- TOOLS & INSTALL GUIDE -->
-      <div class="card">
-        <div class="card-title">
-          <span>⚙️ Звук, экспорт и установка на телефон</span>
+          <span>⚙️ Звук и резервное копирование</span>
         </div>
 
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
@@ -1037,17 +1304,12 @@
             <input type="checkbox" id="cfg-sound" checked onchange="saveSoundPref()" />
             <span>Звуковые сигналы и тревога (5 сек)</span>
           </label>
-          <button type="button" class="btn btn-dark btn-sm" onclick="playBeep(true)">🔊 Тест</button>
+          <button type="button" class="btn btn-dark btn-sm" onclick="playBeep(true, true)">🔊 Тест</button>
         </div>
 
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:10px;">
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
           <button type="button" class="btn btn-dark btn-sm" onclick="exportCsv()">📤 Экспорт CSV</button>
           <button type="button" class="btn btn-dark btn-sm" onclick="exportBackupJson()">💾 Бэкап JSON</button>
-        </div>
-
-        <div class="hint-box">
-          <b>Как поставить как отдельное приложение на Android:</b><br/>
-          Откройте этот файл в браузере <b>Google Chrome</b> → нажмите три точки <b>⋮</b> в правом верхнем углу → выберите <b>«Добавить на гл. экран»</b> (или <b>«Установить приложение»</b>). На рабочем столе телефона появится иконка <b>АИУС ГИБДД</b> без рамок браузера.
         </div>
       </div>
     </section>
@@ -1081,7 +1343,7 @@
         <div class="modal-title" id="dossier-title">ДОСЬЕ ВОДИТЕЛЯ</div>
         <button type="button" class="close-x" onclick="closeDossier()">✕</button>
       </div>
-      <div id="dossier-meta" style="font-size:12.5px; color:#CBD5E1; margin-bottom:10px;"></div>
+      <div id="dossier-meta" style="font-size:12.5px; color:var(--text-dossier); margin-bottom:10px;"></div>
       <div id="dossier-list"></div>
     </div>
   </div>
@@ -1123,9 +1385,14 @@
       document.getElementById("pwa-manifest").setAttribute("href", manUrl);
     })();
 
-    // ==================== CONSTANTS & STORAGE KEYS ====================
-    const STORAGE_RECORDS_KEY = "gazmyas_gai_warnings_v1";
+    // ==================== CONSTANTS & DEFAULT PRIMARY DATABASE ====================
+    const STORAGE_RECORDS_BASE_KEY = "gazmyas_gai_warnings_v1";
     const STORAGE_CONFIG_KEY = "gazmyas_gai_config_v1";
+
+    const DEFAULT_DB_ID = "db_main_default";
+    const DEFAULT_DB_NAME = "Основная база (GreenTech ДПС)";
+    const DEFAULT_DB_URL = "https://script.google.com/macros/s/AKfycbwMAMgBuzUV4HCChEKTLdJDcp4bwlHOjoTGcMdsE3C1uVMqVtGL_2NbeZUwBKRqqYFXgA/exec";
+    const DEFAULT_DEPT_CODE = "GREENTECH-DPS";
 
     const RANKS = [
       "Рядовой полиции",
@@ -1146,8 +1413,19 @@
 
     let allRecords = [];
     let config = {
-      sync_url: "",
-      department_code: "GREENTECH-DPS",
+      databases: [
+        {
+          id: DEFAULT_DB_ID,
+          name: DEFAULT_DB_NAME,
+          url: DEFAULT_DB_URL,
+          department_code: DEFAULT_DEPT_CODE,
+          isDefault: true
+        }
+      ],
+      active_db_id: DEFAULT_DB_ID,
+      sync_url: DEFAULT_DB_URL,
+      department_code: DEFAULT_DEPT_CODE,
+      theme_mode: "auto",
       inspectors: [],
       active_inspector_id: "",
       sound_enabled: true
@@ -1158,6 +1436,311 @@
     let lastOcrParsed = null;
     let liveStream = null;
     let isSyncing = false;
+
+    // ==================== THEME MANAGEMENT (SYSTEM + MANUAL) ====================
+    function resolveEffectiveTheme(mode) {
+      if (mode === "light" || mode === "dark") return mode;
+      if (window.AndroidNative && typeof window.AndroidNative.isSystemDarkMode === "function") {
+        try {
+          return window.AndroidNative.isSystemDarkMode() ? "dark" : "light";
+        } catch (e) {}
+      }
+      const sysLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+      return sysLight ? "light" : "dark";
+    }
+
+    window.onNativeThemeChanged = function(isDark) {
+      if ((config.theme_mode || "auto") === "auto") {
+        applyTheme();
+      }
+    };
+
+    function applyTheme() {
+      const mode = config.theme_mode || "auto";
+      const eff = resolveEffectiveTheme(mode);
+      document.documentElement.setAttribute("data-theme", eff);
+
+      const meta = document.getElementById("meta-theme-color");
+      if (meta) {
+        meta.setAttribute("content", eff === "light" ? "#FFFFFF" : "#0D1322");
+      }
+
+      if (window.AndroidNative && typeof window.AndroidNative.setSystemBarTheme === "function") {
+        try {
+          window.AndroidNative.setSystemBarTheme(eff === "dark");
+        } catch (e) {}
+      }
+
+      ["auto", "light", "dark"].forEach(m => {
+        const btn = document.getElementById(`theme-btn-${m}`);
+        if (btn) btn.classList.toggle("active", mode === m);
+      });
+
+      const badge = document.getElementById("theme-active-badge");
+      if (badge) {
+        if (mode === "auto") {
+          badge.textContent = eff === "light" ? "Авто (Светлая)" : "Авто (Тёмная)";
+        } else {
+          badge.textContent = eff === "light" ? "Светлая" : "Тёмная";
+        }
+      }
+    }
+
+    function setThemeMode(mode) {
+      config.theme_mode = mode;
+      saveConfig();
+      applyTheme();
+      const labels = {
+        auto: "🌓 Тема синхронизирована с телефоном",
+        light: "☀️ Включена светлая тема",
+        dark: "🌙 Включена тёмная тема"
+      };
+      showToast(labels[mode] || "Тема обновлена");
+    }
+
+    (function bindSystemThemeListener() {
+      if (!window.matchMedia) return;
+      const mq = window.matchMedia("(prefers-color-scheme: light)");
+      const handler = () => {
+        if ((config.theme_mode || "auto") === "auto") {
+          applyTheme();
+        }
+      };
+      if (mq.addEventListener) {
+        mq.addEventListener("change", handler);
+      } else if (mq.addListener) {
+        mq.addListener(handler);
+      }
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && (config.theme_mode || "auto") === "auto") {
+          applyTheme();
+        }
+      });
+    })();
+
+    // ==================== DATABASE LIST MANAGEMENT ====================
+    function getRecordsStorageKey(dbId) {
+      if (!dbId || dbId === DEFAULT_DB_ID) return STORAGE_RECORDS_BASE_KEY;
+      return `${STORAGE_RECORDS_BASE_KEY}_${dbId}`;
+    }
+
+    function getActiveDatabase() {
+      if (!Array.isArray(config.databases) || config.databases.length === 0) {
+        config.databases = [{
+          id: DEFAULT_DB_ID,
+          name: DEFAULT_DB_NAME,
+          url: DEFAULT_DB_URL,
+          department_code: DEFAULT_DEPT_CODE,
+          isDefault: true
+        }];
+      }
+      return config.databases.find(d => d.id === config.active_db_id) || config.databases[0];
+    }
+
+    function ensureDatabasesInitialized() {
+      if (!Array.isArray(config.databases)) {
+        config.databases = [];
+      }
+
+      // Ensure default primary database is always first in list
+      let mainDb = config.databases.find(d => d.id === DEFAULT_DB_ID);
+      if (!mainDb) {
+        mainDb = {
+          id: DEFAULT_DB_ID,
+          name: DEFAULT_DB_NAME,
+          url: DEFAULT_DB_URL,
+          department_code: DEFAULT_DEPT_CODE,
+          isDefault: true
+        };
+        config.databases.unshift(mainDb);
+      } else {
+        mainDb.isDefault = true;
+        if (!mainDb.url) mainDb.url = DEFAULT_DB_URL;
+        if (!mainDb.name) mainDb.name = DEFAULT_DB_NAME;
+        if (!mainDb.department_code) mainDb.department_code = DEFAULT_DEPT_CODE;
+      }
+
+      // Migrate legacy custom sync_url if user had one before list feature existed
+      const legacyUrl = (config.sync_url || "").trim();
+      if (legacyUrl && legacyUrl !== DEFAULT_DB_URL) {
+        const alreadyExists = config.databases.some(d => (d.url || "").trim() === legacyUrl);
+        if (!alreadyExists) {
+          config.databases.push({
+            id: "db_legacy_" + uuidv4().slice(0, 8),
+            name: "Сохранённая ранее база",
+            url: legacyUrl,
+            department_code: config.department_code || DEFAULT_DEPT_CODE,
+            isDefault: false
+          });
+        }
+      }
+
+      if (!config.active_db_id || !config.databases.some(d => d.id === config.active_db_id)) {
+        config.active_db_id = DEFAULT_DB_ID;
+      }
+
+      const activeDb = getActiveDatabase();
+      config.sync_url = activeDb.url;
+      config.department_code = activeDb.department_code || DEFAULT_DEPT_CODE;
+    }
+
+    function renderDatabaseSelectors() {
+      const activeDb = getActiveDatabase();
+      const selectors = [
+        document.getElementById("cfg-db-select"),
+        document.getElementById("quick-db-select")
+      ];
+
+      selectors.forEach(sel => {
+        if (!sel) return;
+        sel.innerHTML = "";
+        config.databases.forEach(db => {
+          const opt = document.createElement("option");
+          opt.value = db.id;
+          opt.textContent = (db.isDefault ? "⭐ " : "🗄️ ") + db.name;
+          if (db.id === activeDb.id) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      });
+
+      const subEl = document.getElementById("header-db-sub");
+      if (subEl) subEl.textContent = activeDb.name;
+
+      const nameInp = document.getElementById("cfg-db-name");
+      const urlInp = document.getElementById("cfg-sync-url");
+      const deptInp = document.getElementById("cfg-dept-code");
+      const delResetBtn = document.getElementById("btn-del-reset-db");
+
+      if (nameInp) nameInp.value = activeDb.name || "";
+      if (urlInp) urlInp.value = activeDb.url || "";
+      if (deptInp) deptInp.value = activeDb.department_code || DEFAULT_DEPT_CODE;
+      if (delResetBtn) {
+        delResetBtn.textContent = activeDb.isDefault ? "🔄 Сброс основной" : "🗑️ Удалить базу";
+      }
+    }
+
+    function onSelectDatabase(dbId) {
+      if (!dbId || dbId === config.active_db_id) return;
+      saveRecords();
+      acknowledgeAlarm();
+
+      config.active_db_id = dbId;
+      const activeDb = getActiveDatabase();
+      config.sync_url = activeDb.url;
+      config.department_code = activeDb.department_code || DEFAULT_DEPT_CODE;
+      saveConfig();
+
+      loadRecordsForActiveDb();
+      renderDatabaseSelectors();
+      refreshUI();
+      onIdentityChange();
+      showToast(`🗄️ Выбрана: ${activeDb.name}`);
+      manualSync(false);
+    }
+
+    function saveSelectedDatabase() {
+      const activeDb = getActiveDatabase();
+      const newName = document.getElementById("cfg-db-name").value.trim();
+      const newUrl = document.getElementById("cfg-sync-url").value.trim();
+      const newDept = document.getElementById("cfg-dept-code").value.trim() || DEFAULT_DEPT_CODE;
+
+      if (!newUrl) {
+        showToast("⚠ Укажите URL базы данных");
+        return;
+      }
+
+      activeDb.name = newName || (activeDb.isDefault ? DEFAULT_DB_NAME : "База данных");
+      activeDb.url = newUrl;
+      activeDb.department_code = newDept;
+
+      config.sync_url = newUrl;
+      config.department_code = newDept;
+      saveConfig();
+
+      renderDatabaseSelectors();
+      refreshUI();
+      manualSync(false);
+    }
+
+    function toggleAddDbPanel(forceState) {
+      const panel = document.getElementById("add-db-panel");
+      if (!panel) return;
+      const show = typeof forceState === "boolean" ? forceState : panel.style.display === "none";
+      panel.style.display = show ? "block" : "none";
+      if (show) {
+        document.getElementById("new-db-name").value = "";
+        document.getElementById("new-db-url").value = "";
+        document.getElementById("new-db-dept").value = DEFAULT_DEPT_CODE;
+      }
+    }
+
+    function confirmAddDatabase() {
+      const name = document.getElementById("new-db-name").value.trim();
+      const url = document.getElementById("new-db-url").value.trim();
+      const dept = document.getElementById("new-db-dept").value.trim() || DEFAULT_DEPT_CODE;
+
+      if (!name) {
+        showToast("⚠ Введите название новой базы");
+        return;
+      }
+      if (!url) {
+        showToast("⚠ Введите URL скрипта или Firebase");
+        return;
+      }
+
+      saveRecords();
+      const newId = "db_" + uuidv4().slice(0, 8);
+      config.databases.push({
+        id: newId,
+        name,
+        url,
+        department_code: dept,
+        isDefault: false
+      });
+
+      config.active_db_id = newId;
+      config.sync_url = url;
+      config.department_code = dept;
+      saveConfig();
+
+      toggleAddDbPanel(false);
+      loadRecordsForActiveDb();
+      renderDatabaseSelectors();
+      refreshUI();
+      showToast(`✅ База «${name}» добавлена и выбрана`);
+      manualSync(false);
+    }
+
+    function deleteOrResetSelectedDb() {
+      const activeDb = getActiveDatabase();
+      if (activeDb.isDefault) {
+        if (!confirm("Сбросить адрес основной базы данных на стандартный по умолчанию?")) return;
+        activeDb.name = DEFAULT_DB_NAME;
+        activeDb.url = DEFAULT_DB_URL;
+        activeDb.department_code = DEFAULT_DEPT_CODE;
+        config.sync_url = DEFAULT_DB_URL;
+        config.department_code = DEFAULT_DEPT_CODE;
+        saveConfig();
+        renderDatabaseSelectors();
+        refreshUI();
+        showToast("🔄 Основная база восстановлена по умолчанию");
+        manualSync(false);
+      } else {
+        if (!confirm(`Удалить базу «${activeDb.name}» из списка?`)) return;
+        localStorage.removeItem(getRecordsStorageKey(activeDb.id));
+        config.databases = config.databases.filter(d => d.id !== activeDb.id);
+        config.active_db_id = DEFAULT_DB_ID;
+        const mainDb = getActiveDatabase();
+        config.sync_url = mainDb.url;
+        config.department_code = mainDb.department_code;
+        saveConfig();
+        loadRecordsForActiveDb();
+        renderDatabaseSelectors();
+        refreshUI();
+        showToast("🗑️ База удалена, выбрана основная база");
+        manualSync(false);
+      }
+    }
 
     // ==================== NORMALIZATION & MATCHING ====================
     function uuidv4() {
@@ -1332,13 +1915,17 @@
     }
 
     // ==================== PERSISTENCE & CLOUD SYNC ====================
-    function loadState() {
+    function loadRecordsForActiveDb() {
       try {
-        const rawRecs = localStorage.getItem(STORAGE_RECORDS_KEY);
-        if (rawRecs) allRecords = JSON.parse(rawRecs) || [];
+        const key = getRecordsStorageKey(config.active_db_id);
+        const rawRecs = localStorage.getItem(key);
+        allRecords = rawRecs ? (JSON.parse(rawRecs) || []) : [];
       } catch (e) {
         allRecords = [];
       }
+    }
+
+    function loadState() {
       try {
         const rawCfg = localStorage.getItem(STORAGE_CONFIG_KEY);
         if (rawCfg) {
@@ -1347,21 +1934,44 @@
         }
       } catch (e) {}
 
+      ensureDatabasesInitialized();
+
       if (window.location.hash && window.location.hash.startsWith("#cfg=")) {
         try {
           const b64 = decodeURIComponent(window.location.hash.slice(5));
           const shared = JSON.parse(decodeURIComponent(escape(atob(b64))));
-          if (shared.sync_url) config.sync_url = shared.sync_url;
-          if (shared.department_code) config.department_code = shared.department_code;
-          saveConfig();
+          if (shared.sync_url) {
+            const existing = config.databases.find(d => d.url === shared.sync_url);
+            if (existing) {
+              config.active_db_id = existing.id;
+              if (shared.department_code) existing.department_code = shared.department_code;
+            } else {
+              const newId = "db_" + uuidv4().slice(0, 8);
+              config.databases.push({
+                id: newId,
+                name: shared.db_name || "Общая база коллеги",
+                url: shared.sync_url,
+                department_code: shared.department_code || DEFAULT_DEPT_CODE,
+                isDefault: false
+              });
+              config.active_db_id = newId;
+            }
+            const activeDb = getActiveDatabase();
+            config.sync_url = activeDb.url;
+            config.department_code = activeDb.department_code;
+          }
           history.replaceState(null, "", window.location.pathname + window.location.search);
           showToast("✅ Настройки общей базы применены!");
         } catch (e) {}
       }
+
+      saveConfig();
+      loadRecordsForActiveDb();
     }
 
     function saveRecords() {
-      localStorage.setItem(STORAGE_RECORDS_KEY, JSON.stringify(allRecords));
+      const key = getRecordsStorageKey(config.active_db_id);
+      localStorage.setItem(key, JSON.stringify(allRecords));
     }
 
     function saveConfig() {
@@ -1438,17 +2048,18 @@
     }
 
     async function manualSync(silent = false) {
-      const url = (config.sync_url || "").trim();
+      const activeDb = getActiveDatabase();
+      const url = (activeDb.url || "").trim();
       if (!url) {
         setSyncBadge("warn", "Локально");
-        if (!silent) showToast("Укажите ссылку на общую базу в Настройках");
+        if (!silent) showToast("Укажите ссылку на базу в Настройках");
         return;
       }
       if (isSyncing) return;
       isSyncing = true;
       if (!silent) setSyncBadge("warn", "Синхр...");
 
-      const dept = (config.department_code || "GREENTECH-DPS").trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+      const dept = (activeDb.department_code || DEFAULT_DEPT_CODE).trim().replace(/[^a-zA-Z0-9_-]/g, "_");
 
       try {
         if (url.includes("firebaseio.com") || url.includes("firebasedatabase.app")) {
@@ -1480,7 +2091,7 @@
           }
           setSyncBadge("ok", `Облако (${dept})`);
           refreshUI();
-          if (!silent) showToast(`✅ Синхронизировано (${dept})`);
+          if (!silent) showToast(`✅ Синхронизировано: ${activeDb.name}`);
         } else {
           const cleanRecords = allRecords.map(r => {
             const c = Object.assign({}, r);
@@ -1507,7 +2118,7 @@
             }
             setSyncBadge("ok", `Облако (${dept})`);
             refreshUI();
-            if (!silent) showToast(`✅ База обновлена (${dept})`);
+            if (!silent) showToast(`✅ База обновлена: ${activeDb.name}`);
           } else {
             throw new Error((resJson && resJson.message) || "Ошибка ответа скрипта");
           }
@@ -1624,7 +2235,7 @@
       }
 
       if (!config.inspectors || config.inspectors.length === 0) {
-        listEl.innerHTML = `<div class="hint-box" style="border-color:#F59E0B; color:#FDE68A;">
+        listEl.innerHTML = `<div class="warn-box">
           ⚠ Инспектор не зарегистрирован. Укажите ваше звание и фамилию ниже, чтобы вносить записи в базу.
         </div>`;
         return;
@@ -1817,6 +2428,7 @@
     }
 
     function refreshUI() {
+      const activeDb = getActiveDatabase();
       const active = getActiveRecords();
       const counts = computeRepeatCounts(active);
       const todayPrefix = nowFormatted().slice(0, 10);
@@ -1828,7 +2440,7 @@
       document.getElementById("stat-repeat").textContent = repeatCount;
       document.getElementById("stat-today").textContent = todayCount;
       document.getElementById("nav-db-lbl").textContent = `База (${active.length})`;
-      document.getElementById("form-dept-badge").textContent = config.department_code || "GREENTECH-DPS";
+      document.getElementById("form-dept-badge").textContent = activeDb.department_code || DEFAULT_DEPT_CODE;
 
       renderRecords(active, counts);
     }
@@ -1908,9 +2520,9 @@
 
       document.getElementById("dossier-list").innerHTML = history.map((h, idx) => `
         <div class="dossier-item">
-          <div style="font-weight:700; color:#93C5FD;">#${idx + 1} • ${escapeHtml(h.created_at)}</div>
+          <div style="font-weight:700; color:var(--accent-blue-text);">#${idx + 1} • ${escapeHtml(h.created_at)}</div>
           <div>Авто: ${escapeHtml(h.car_make)} ${escapeHtml(h.car_model)} [${escapeHtml(h.plate)}] • В/У: ${escapeHtml(h.license_num)}</div>
-          <div style="margin:4px 0; color:#F8FAFC;"><b>Нарушение:</b> ${escapeHtml(h.violation)}</div>
+          <div style="margin:4px 0; color:var(--text-primary);"><b>Нарушение:</b> ${escapeHtml(h.violation)}</div>
           <div style="color:var(--text-secondary);">Вынес: ${escapeHtml(h.inspector_rank)} ${escapeHtml(h.inspector_name)}</div>
         </div>
       `).join("");
@@ -1923,6 +2535,7 @@
     }
 
     function copyReport(id) {
+      const activeDb = getActiveDatabase();
       const active = getActiveRecords();
       const counts = computeRepeatCounts(active);
       const rec = active.find(r => r.id === id);
@@ -1930,7 +2543,7 @@
       const rep = counts[id] || 1;
 
       const text =
-`[База должников газмяса | ГАИ GreenTech RP]
+`[${activeDb.name} | ГАИ GreenTech RP]
 Дата/время: ${(rec.created_at || "").slice(0, 16)}
 Водитель: ${rec.fio} (В/У: ${rec.license_num})
 Автомобиль: ${rec.car_make} ${rec.car_model} | ГРЗ: ${rec.plate}
@@ -2452,7 +3065,7 @@
         const matchEl = document.getElementById("ocr-match-status");
         if (matches.length > 0) {
           const last = matches[0];
-          matchEl.innerHTML = `<span style="color:#FCA5A5; font-weight:800;">🚨 СОВПАДЕНИЕ В БАЗЕ (${matches.length} раз)!</span><br/>
+          matchEl.innerHTML = `<span style="color:var(--accent-red-text); font-weight:800;">🚨 СОВПАДЕНИЕ В БАЗЕ (${matches.length} раз)!</span><br/>
             Посл.: ${escapeHtml(last.created_at.slice(5, 16))} — ${escapeHtml(last.violation)}`;
 
           flashingIds = new Set(matches.map(m => m.id));
@@ -2465,7 +3078,7 @@
           banner.classList.add("active");
           play5SecAlarm();
         } else {
-          matchEl.innerHTML = `<span style="color:#6EE7B7; font-weight:700;">✓ В базе должников не числится (первичная проверка).</span>`;
+          matchEl.innerHTML = `<span style="color:var(--accent-green-text); font-weight:700;">✓ В базе должников не числится (первичная проверка).</span>`;
           playBeep(false);
         }
       } catch (err) {
@@ -2485,18 +3098,10 @@
 
     // ==================== SETTINGS, EXPORT & SHARE ====================
     function renderSettings() {
-      document.getElementById("cfg-sync-url").value = config.sync_url || "";
-      document.getElementById("cfg-dept-code").value = config.department_code || "GREENTECH-DPS";
+      applyTheme();
+      renderDatabaseSelectors();
       document.getElementById("cfg-sound").checked = config.sound_enabled !== false;
       renderInspectors();
-    }
-
-    function saveCloudSettings() {
-      config.sync_url = document.getElementById("cfg-sync-url").value.trim();
-      config.department_code = document.getElementById("cfg-dept-code").value.trim() || "GREENTECH-DPS";
-      saveConfig();
-      refreshUI();
-      manualSync(false);
     }
 
     function saveSoundPref() {
@@ -2505,44 +3110,74 @@
     }
 
     function shareConfigCode() {
+      const activeDb = getActiveDatabase();
       const payload = JSON.stringify({
-        sync_url: config.sync_url || "",
-        department_code: config.department_code || "GREENTECH-DPS"
+        db_name: activeDb.name,
+        sync_url: activeDb.url || "",
+        department_code: activeDb.department_code || DEFAULT_DEPT_CODE
       });
       const code = "GAI_CFG:" + btoa(unescape(encodeURIComponent(payload)));
       fallbackCopy(code);
-      showToast("🔗 Код настройки скопирован! Отправьте его коллегам");
+      showToast("🔗 Код настройки базы скопирован!");
     }
 
     function importConfigCode() {
       const raw = prompt("Вставьте код настройки (начинается с GAI_CFG:) или ссылку на Google Apps Script:");
       if (!raw) return;
       const trimmed = raw.trim();
+      let dbName = "Импортированная база";
+      let syncUrl = "";
+      let deptCode = DEFAULT_DEPT_CODE;
+
       if (trimmed.startsWith("GAI_CFG:")) {
         try {
           const jsonStr = decodeURIComponent(escape(atob(trimmed.slice(8))));
           const obj = JSON.parse(jsonStr);
-          if (obj.sync_url !== undefined) config.sync_url = obj.sync_url;
-          if (obj.department_code) config.department_code = obj.department_code;
-          saveConfig();
-          renderSettings();
-          refreshUI();
-          manualSync(false);
-          return;
+          if (obj.db_name) dbName = obj.db_name;
+          if (obj.sync_url) syncUrl = obj.sync_url;
+          if (obj.department_code) deptCode = obj.department_code;
         } catch (e) {
           showToast("❌ Неверный формат кода настройки");
           return;
         }
+      } else if (trimmed.startsWith("http")) {
+        syncUrl = trimmed;
+      } else {
+        showToast("❌ Неверный формат ссылки или кода");
+        return;
       }
-      if (trimmed.startsWith("http")) {
-        config.sync_url = trimmed;
-        saveConfig();
-        renderSettings();
-        manualSync(false);
+
+      if (!syncUrl) return;
+      saveRecords();
+
+      const existing = config.databases.find(d => d.url === syncUrl && d.department_code === deptCode);
+      if (existing) {
+        config.active_db_id = existing.id;
+      } else {
+        const newId = "db_" + uuidv4().slice(0, 8);
+        config.databases.push({
+          id: newId,
+          name: dbName,
+          url: syncUrl,
+          department_code: deptCode,
+          isDefault: false
+        });
+        config.active_db_id = newId;
       }
+
+      const activeDb = getActiveDatabase();
+      config.sync_url = activeDb.url;
+      config.department_code = activeDb.department_code;
+      saveConfig();
+
+      loadRecordsForActiveDb();
+      renderSettings();
+      refreshUI();
+      manualSync(false);
     }
 
     function exportCsv() {
+      const activeDb = getActiveDatabase();
       const active = getActiveRecords();
       if (!active.length) {
         showToast("Нет записей для экспорта");
@@ -2557,13 +3192,15 @@
           r.plate, r.violation, r.inspector_rank, r.inspector_name
         ].map(esc).join(";"));
       }
+      const safeName = (activeDb.department_code || "GIBDD").replace(/[^a-zA-Z0-9_-]/g, "_");
       const blob = new Blob(["\uFEFF" + rows.join("\r\n")], { type: "text/csv;charset=utf-8;" });
-      downloadBlob(blob, `GIBDD_Warnings_${nowFormatted().slice(0, 10)}.csv`);
+      downloadBlob(blob, `${safeName}_Warnings_${nowFormatted().slice(0, 10)}.csv`);
       showToast("📤 CSV файл выгружен");
     }
 
     function exportBackupJson() {
-      const blob = new Blob([JSON.stringify({ config, records: allRecords }, null, 2)], { type: "application/json" });
+      const activeDb = getActiveDatabase();
+      const blob = new Blob([JSON.stringify({ database: activeDb, config, records: allRecords }, null, 2)], { type: "application/json" });
       downloadBlob(blob, `GIBDD_Backup_${nowFormatted().slice(0, 10)}.json`);
       showToast("💾 Резервная копия сохранена");
     }
@@ -2585,7 +3222,10 @@
       document.querySelectorAll(".nav-item").forEach(el => el.classList.remove("active"));
       document.getElementById(`tab-${tabName}`).classList.add("active");
       document.getElementById(`nav-${tabName}`).classList.add("active");
-      if (tabName === "db") renderRecords();
+      if (tabName === "db") {
+        renderDatabaseSelectors();
+        renderRecords();
+      }
       if (tabName === "settings") renderSettings();
     }
 
@@ -2609,15 +3249,18 @@
     // ==================== BOOTSTRAP ====================
     window.addEventListener("DOMContentLoaded", () => {
       loadState();
+      applyTheme();
       renderSettings();
       refreshUI();
       onIdentityChange();
 
-      if (config.sync_url) {
+      const activeDb = getActiveDatabase();
+      if (activeDb && activeDb.url) {
         manualSync(true);
       }
       setInterval(() => {
-        if (config.sync_url && document.visibilityState === "visible") {
+        const curDb = getActiveDatabase();
+        if (curDb && curDb.url && document.visibilityState === "visible") {
           manualSync(true);
         }
       }, 20000);
