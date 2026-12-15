@@ -771,11 +771,11 @@
 
     .camera-guide {
       position: absolute;
-      inset: 12% 7%;
-      border: 2px dashed rgba(59, 130, 246, 0.9);
+      inset: 16% 6%;
+      border: 2px dashed rgba(59, 130, 246, 0.95);
       border-radius: 10px;
       pointer-events: none;
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.42);
       display: flex;
       align-items: flex-end;
       justify-content: center;
@@ -783,7 +783,7 @@
     }
 
     .camera-guide-hint {
-      background: rgba(15, 23, 42, 0.85);
+      background: rgba(15, 23, 42, 0.88);
       color: #93C5FD;
       font-size: 11px;
       font-weight: 700;
@@ -1436,6 +1436,8 @@
     let lastOcrParsed = null;
     let liveStream = null;
     let isSyncing = false;
+    let sharedOcrWorker = null;
+    let sharedOcrWorkerPromise = null;
 
     // ==================== THEME MANAGEMENT (SYSTEM + MANUAL) ====================
     function resolveEffectiveTheme(mode) {
@@ -1542,7 +1544,6 @@
         config.databases = [];
       }
 
-      // Ensure default primary database is always first in list
       let mainDb = config.databases.find(d => d.id === DEFAULT_DB_ID);
       if (!mainDb) {
         mainDb = {
@@ -1560,7 +1561,6 @@
         if (!mainDb.department_code) mainDb.department_code = DEFAULT_DEPT_CODE;
       }
 
-      // Migrate legacy custom sync_url if user had one before list feature existed
       const legacyUrl = (config.sync_url || "").trim();
       if (legacyUrl && legacyUrl !== DEFAULT_DB_URL) {
         const alreadyExists = config.databases.some(d => (d.url || "").trim() === legacyUrl);
@@ -1818,15 +1818,15 @@
     }
 
     const OCR_DIGIT_MAP = {
-      "О": "0", "O": "0", "D": "0", "Q": "0",
+      "О": "0", "O": "0", "D": "0", "Q": "0", "о": "0", "o": "0",
       "I": "1", "l": "1", "|": "1", "І": "1",
-      "Z": "2",
-      "З": "3",
-      "Ч": "4",
-      "S": "5",
-      "Б": "6", "G": "6", "b": "6",
+      "Z": "2", "z": "2",
+      "З": "3", "з": "3",
+      "Ч": "4", "ч": "4",
+      "S": "5", "s": "5", "$": "5",
+      "Б": "6", "G": "6", "b": "6", "б": "6",
       "T": "7",
-      "B": "8", "В": "8",
+      "B": "8", "В": "8", "в": "8",
       "g": "9", "q": "9"
     };
 
@@ -2585,78 +2585,424 @@
       manualSync(true);
     }
 
-    // ==================== ENHANCED OCR IMAGE PREPROCESSING & PARSER ====================
-    function preprocessLicenseImage(imageSource, mode = "red_channel") {
-      return new Promise((resolve) => {
-        const img = new Image();
-        img.crossOrigin = "anonymous";
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    // ==================== ENHANCED ROI-BASED OCR PIPELINE ====================
+    const VALID_TWO_LETTER_NAMES = new Set(["ЯН", "ИЯ", "АЯ", "ЮЙ", "ЛИ"]);
+    const OCR_FIO_STOPWORDS = new Set([
+      "ВОДИТЕЛЬСКОЕ", "УДОСТОВЕРЕНИЕ", "ГИБДД", "ОБЛ", "ОБЛАСТЬ",
+      "КРАЙ", "РЕСП", "РЕСПУБЛИКА", "ГОРОД", "НИЖЕГОРОДСКАЯ",
+      "УБРАТЬ", "ПРАВА", "СЕРВЕР", "ПОДПИСЬ", "СТАЖ", "КАТЕГОРИЯ"
+    ]);
 
-          const minDim = 1350;
-          const scale = img.width < minDim ? Math.min(2.5, minDim / img.width) : 1;
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
-
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = "high";
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const data = imgData.data;
-
-          let sumVal = 0;
-          let sampleCount = 0;
-          for (let i = 0; i < data.length; i += 64) {
-            const r = data[i];
-            const g = data[i + 1];
-            const b = data[i + 2];
-            const v = mode === "red_channel" ? r : (0.299 * r + 0.587 * g + 0.114 * b);
-            sumVal += v;
-            sampleCount++;
+    async function getOcrWorker() {
+      if (sharedOcrWorker) return sharedOcrWorker;
+      if (typeof Tesseract === "undefined" || typeof Tesseract.createWorker !== "function") {
+        return null;
+      }
+      if (!sharedOcrWorkerPromise) {
+        sharedOcrWorkerPromise = (async () => {
+          try {
+            const w = await Tesseract.createWorker("rus+eng");
+            sharedOcrWorker = w;
+            return w;
+          } catch (e) {
+            sharedOcrWorkerPromise = null;
+            return null;
           }
-          const avgBrightness = sampleCount ? sumVal / sampleCount : 180;
-          const whitePoint = Math.max(135, Math.min(220, avgBrightness * 0.94));
-          const blackPoint = Math.max(35, whitePoint * 0.42);
-          const range = Math.max(30, whitePoint - blackPoint);
+        })();
+      }
+      return sharedOcrWorkerPromise;
+    }
 
-          for (let i = 0; i < data.length; i += 4) {
-            const r = data[i];
-            const g = data[i + 1];
-            const b = data[i + 2];
-
-            const rawVal = mode === "red_channel"
-              ? (r * 0.85 + g * 0.15)
-              : (0.299 * r + 0.587 * g + 0.114 * b);
-
-            let stretched = ((rawVal - blackPoint) / range) * 255;
-            if (stretched < 0) stretched = 0;
-            if (stretched > 255) stretched = 255;
-
-            data[i] = stretched;
-            data[i + 1] = stretched;
-            data[i + 2] = stretched;
+    async function recognizeCanvas(canvas, params = {}, onProgress = null) {
+      const worker = await getOcrWorker();
+      if (worker) {
+        await worker.setParameters(Object.assign({
+          tessedit_pageseg_mode: "6",
+          tessedit_char_whitelist: ""
+        }, params));
+        return worker.recognize(canvas);
+      }
+      return Tesseract.recognize(canvas, "rus+eng", {
+        logger: m => {
+          if (onProgress && m.status === "recognizing text") {
+            onProgress(m.progress || 0);
           }
-
-          ctx.putImageData(imgData, 0, 0);
-          resolve({
-            dataUrl: canvas.toDataURL("image/png"),
-            width: canvas.width,
-            height: canvas.height
-          });
-        };
-        img.onerror = () => resolve({ dataUrl: imageSource, width: 0, height: 0 });
-        img.src = imageSource;
+        }
       });
     }
 
-    function ocrNormalizeNumericTokens(text) {
-      return String(text || "").replace(/[0-9OОDQIlІ|ZЗЧSБGBВgq]{2,}/g, tok => {
-        if (/\d/.test(tok)) {
-          return tok.split("").map(ch => OCR_DIGIT_MAP[ch] || ch).join("");
+    function loadSourceToCanvas(source) {
+      return new Promise((resolve, reject) => {
+        if (source instanceof HTMLCanvasElement) {
+          resolve(source);
+          return;
         }
-        return tok;
+        if (source instanceof HTMLVideoElement) {
+          const c = document.createElement("canvas");
+          c.width = source.videoWidth;
+          c.height = source.videoHeight;
+          c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+          resolve(c);
+          return;
+        }
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          const c = document.createElement("canvas");
+          c.width = img.naturalWidth || img.width;
+          c.height = img.naturalHeight || img.height;
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          resolve(c);
+        };
+        img.onerror = () => reject(new Error("Не удалось загрузить изображение"));
+        img.src = source;
+      });
+    }
+
+    /**
+     * Автоматический поиск прямоугольника карточки В/У на общем фото монитора или скриншоте
+     */
+    function detectLicenseCardBounds(fullCanvas, isLiveGuide = false) {
+      const wOrig = fullCanvas.width;
+      const hOrig = fullCanvas.height;
+      const sw = 180;
+      const sh = 180;
+
+      const tmp = document.createElement("canvas");
+      tmp.width = sw;
+      tmp.height = sh;
+      const tctx = tmp.getContext("2d", { willReadFrequently: true });
+      tctx.drawImage(fullCanvas, 0, 0, sw, sh);
+
+      const { data } = tctx.getImageData(0, 0, sw, sh);
+      const total = sw * sh;
+      const lumArr = new Float32Array(total);
+      const satArr = new Float32Array(total);
+      const rArr = new Uint8Array(total);
+      const gArr = new Uint8Array(total);
+      const bArr = new Uint8Array(total);
+
+      for (let i = 0; i < total; i++) {
+        const r = data[i * 4];
+        const g = data[i * 4 + 1];
+        const b = data[i * 4 + 2];
+        rArr[i] = r;
+        gArr[i] = g;
+        bArr[i] = b;
+        lumArr[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+        satArr[i] = Math.max(r, g, b) - Math.min(r, g, b);
+      }
+
+      const sortedLum = Float32Array.from(lumArr).sort();
+      const p75Lum = sortedLum[Math.floor(total * 0.75)] || 150;
+      const lumThresh = Math.max(162, Math.min(205, p75Lum * 1.05));
+
+      const rawMask = new Uint8Array(total);
+      for (let i = 0; i < total; i++) {
+        const isCardBg =
+          lumArr[i] >= lumThresh &&
+          satArr[i] <= 58 &&
+          rArr[i] >= gArr[i] - 6 &&
+          rArr[i] >= bArr[i] + 1;
+        if (isCardBg) rawMask[i] = 1;
+      }
+
+      // 1-px dilation склеивает тёмные строки текста внутри карточки
+      const dilMask = new Uint8Array(rawMask);
+      for (let y = 1; y < sh - 1; y++) {
+        for (let x = 1; x < sw - 1; x++) {
+          const idx = y * sw + x;
+          if (
+            rawMask[idx] ||
+            rawMask[idx - 1] || rawMask[idx + 1] ||
+            rawMask[idx - sw] || rawMask[idx + sw]
+          ) {
+            dilMask[idx] = 1;
+          }
+        }
+      }
+
+      const visited = new Uint8Array(total);
+      let bestBox = null;
+      let bestScore = 0;
+
+      for (let y = 0; y < sh; y++) {
+        for (let x = 0; x < sw; x++) {
+          const startIdx = y * sw + x;
+          if (!dilMask[startIdx] || visited[startIdx]) continue;
+
+          const queue = [startIdx];
+          visited[startIdx] = 1;
+          const ptsX = [];
+          const ptsY = [];
+
+          while (queue.length) {
+            const cur = queue.pop();
+            const cx = cur % sw;
+            const cy = (cur / sw) | 0;
+            ptsX.push(cx);
+            ptsY.push(cy);
+
+            const neighbors = [cur - 1, cur + 1, cur - sw, cur + sw];
+            for (const n of neighbors) {
+              if (n >= 0 && n < total && dilMask[n] && !visited[n]) {
+                visited[n] = 1;
+                queue.push(n);
+              }
+            }
+          }
+
+          const area = ptsX.length;
+          if (area < 100) continue;
+
+          ptsX.sort((a, b) => a - b);
+          ptsY.sort((a, b) => a - b);
+
+          const x0 = Math.max(0, ptsX[Math.floor(area * 0.04)] - 1);
+          const x1 = Math.min(sw - 1, ptsX[Math.floor(area * 0.96)] + 1);
+          const y0 = Math.max(0, ptsY[Math.floor(area * 0.04)] - 1);
+          const y1 = Math.min(sh - 1, ptsY[Math.floor(area * 0.96)] + 1);
+
+          const bw = (x1 - x0 + 1) * (wOrig / sw);
+          const bh = (y1 - y0 + 1) * (hOrig / sh);
+          const ratio = bw / Math.max(1, bh);
+          const areaFrac = area / total;
+          const fill = area / Math.max(1, (x1 - x0 + 1) * (y1 - y0 + 1));
+
+          if (areaFrac >= 0.025 && areaFrac <= 0.96 && ratio >= 1.12 && ratio <= 2.35 && fill >= 0.50) {
+            const score = area * fill;
+            if (score > bestScore) {
+              bestScore = score;
+              bestBox = {
+                x: Math.max(0, Math.floor((x0 / sw) * wOrig)),
+                y: Math.max(0, Math.floor((y0 / sh) * hOrig)),
+                w: Math.min(wOrig, Math.ceil(((x1 - x0 + 1) / sw) * wOrig)),
+                h: Math.min(hOrig, Math.ceil(((y1 - y0 + 1) / sh) * hOrig)),
+                detected: true
+              };
+            }
+          }
+        }
+      }
+
+      if (bestBox) return bestBox;
+
+      if (isLiveGuide) {
+        return {
+          x: Math.round(wOrig * 0.05),
+          y: Math.round(hOrig * 0.14),
+          w: Math.round(wOrig * 0.90),
+          h: Math.round(hOrig * 0.72),
+          detected: false
+        };
+      }
+
+      return { x: 0, y: 0, w: wOrig, h: hOrig, detected: false };
+    }
+
+    /**
+     * Вырезка конкретной зоны карточки (ФИО или № В/У), апскейл и подавление сетки монитора
+     */
+    function renderCroppedZone(sourceCanvas, rect, mode = "red_channel", minTargetWidth = 1150) {
+      const out = document.createElement("canvas");
+      const scale = Math.max(1.2, Math.min(3.5, minTargetWidth / Math.max(1, rect.w)));
+      out.width = Math.max(1, Math.round(rect.w * scale));
+      out.height = Math.max(1, Math.round(rect.h * scale));
+
+      const ctx = out.getContext("2d", { willReadFrequently: true });
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      if ("filter" in ctx) {
+        ctx.filter = "blur(0.45px)";
+      }
+      ctx.drawImage(
+        sourceCanvas,
+        rect.x, rect.y, rect.w, rect.h,
+        0, 0, out.width, out.height
+      );
+      if ("filter" in ctx) {
+        ctx.filter = "none";
+      }
+
+      const imgData = ctx.getImageData(0, 0, out.width, out.height);
+      const data = imgData.data;
+
+      let sumVal = 0;
+      let sampleCount = 0;
+      for (let i = 0; i < data.length; i += 32) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const v = mode === "red_channel" ? (r * 0.85 + g * 0.15) : (0.299 * r + 0.587 * g + 0.114 * b);
+        sumVal += v;
+        sampleCount++;
+      }
+
+      const avgBrightness = sampleCount ? sumVal / sampleCount : 175;
+      const whitePoint = Math.max(130, Math.min(225, avgBrightness * 0.93));
+      const blackPoint = Math.max(30, whitePoint * 0.44);
+      const range = Math.max(28, whitePoint - blackPoint);
+
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+
+        const rawVal = mode === "red_channel"
+          ? (r * 0.85 + g * 0.15)
+          : (0.299 * r + 0.587 * g + 0.114 * b);
+
+        let stretched = ((rawVal - blackPoint) / range) * 255;
+        if (stretched < 0) stretched = 0;
+        if (stretched > 255) stretched = 255;
+
+        data[i] = stretched;
+        data[i + 1] = stretched;
+        data[i + 2] = stretched;
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      return out;
+    }
+
+    function isValidRussianNameToken(token) {
+      if (!token) return false;
+      const pure = token.replace(/-/g, "");
+      if (pure.length < 2) return false;
+      const up = pure.toUpperCase();
+      if (OCR_FIO_STOPWORDS.has(up)) return false;
+      // Отбрасываем обрывки без гласных (например "Сс")
+      if (!/[АЕЁИОУЫЭЮЯ]/i.test(pure)) return false;
+      // Отбрасываем повторяющиеся одинаковые буквы ("Аа", "Ии")
+      if (/^([А-ЯЁ])\1+$/i.test(pure)) return false;
+      // Слова из 2 букв допускаем только для реальных коротких имён ("Ян", "Ия", "Ая", "Юй", "Ли")
+      if (pure.length === 2 && !VALID_TWO_LETTER_NAMES.has(up)) return false;
+      return true;
+    }
+
+    function capitalizeFioWords(str) {
+      return String(str || "")
+        .split(/\s+/)
+        .map(word =>
+          word.split("-")
+            .map(part => part ? part[0].toUpperCase() + part.slice(1).toLowerCase() : "")
+            .join("-")
+        )
+        .filter(isValidRussianNameToken)
+        .join(" ")
+        .trim();
+    }
+
+    /**
+     * Парсинг ФИО из выделенной верхней правой зоны карточки (пункты 1 и 2)
+     */
+    function extractStrictFioFromText(rawText) {
+      const rawLines = String(rawText || "")
+        .split(/\r?\n/)
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      const lines = [];
+      for (const l of rawLines) {
+        const splitMerged = l.replace(/\s+(?=2[\.\,\:\)]\s*[А-ЯЁа-яёA-Za-z]{2,})/g, "\n").split("\n");
+        for (const sub of splitMerged) {
+          if (sub.trim()) lines.push(sub.trim());
+        }
+      }
+
+      let anchoredLastName = "";
+      let anchoredFirstPat = "";
+      const cyrLines = [];
+      const latLines = [];
+
+      for (const rawT of lines) {
+        const upT = rawT.toUpperCase();
+        if (/\b\d{2}[\.\,]\d{2}[\.\,]\d{4}\b/.test(rawT)) break;
+        if (/^[34589][a-cа-с]?[\.\,\:\)]/.test(rawT)) break;
+        if (upT.includes("ОБЛ") || upT.includes("OBL") || upT.includes("ГИБДД")) break;
+
+        const isItem1 = /^[1lI|][\.\,\:\)\s]+/.test(rawT);
+        const isItem2 = /^[2Z][\.\,\:\)\s]+/.test(rawT);
+        const stripped = rawT.replace(/^\s*[12lI|Z][\.\,\:\)\-]?\s*/, "").trim();
+        if (!stripped) continue;
+
+        const cyrOnly = stripped.replace(/[^А-ЯЁа-яё\s-]/g, " ").replace(/\s+/g, " ").trim();
+        const latOnly = stripped.replace(/[^A-Za-z\s-]/g, " ").replace(/\s+/g, " ").trim();
+        const cyrLen = cyrOnly.replace(/[^А-ЯЁа-яё]/g, "").length;
+        const latLen = latOnly.replace(/[^A-Za-z]/g, "").length;
+
+        // Строки с латиницей (FOMIN, GENNADIY PETROVICH) сохраняем отдельно и не смешиваем с кириллицей
+        if (cyrLen >= 3 && cyrLen >= latLen) {
+          const cleanCyr = capitalizeFioWords(cyrOnly);
+          if (cleanCyr) {
+            if (isItem1 && !anchoredLastName) anchoredLastName = cleanCyr;
+            else if (isItem2 && !anchoredFirstPat) anchoredFirstPat = cleanCyr;
+            cyrLines.push(cleanCyr);
+          }
+        } else if (latLen >= 3) {
+          const cleanLat = latOnly
+            .split(/\s+/)
+            .filter(w => w.replace(/-/g, "").length >= 3)
+            .map(w => w[0].toUpperCase() + w.slice(1).toLowerCase())
+            .join(" ");
+          if (cleanLat) latLines.push(cleanLat);
+        }
+      }
+
+      let lastName = "";
+      let firstName = "";
+      let patronymic = "";
+
+      if (anchoredLastName || anchoredFirstPat) {
+        if (anchoredLastName) {
+          const p1 = anchoredLastName.split(/\s+/);
+          lastName = p1[0] || "";
+          if (p1.length >= 2) firstName = p1[1];
+          if (p1.length >= 3) patronymic = p1[2];
+        }
+        if (anchoredFirstPat) {
+          const p2 = anchoredFirstPat.split(/\s+/);
+          if (!firstName && p2.length >= 1) firstName = p2[0];
+          if (!patronymic && p2.length >= 2) patronymic = p2[1];
+        }
+        if (!lastName && cyrLines.length >= 1) {
+          lastName = cyrLines[0].split(/\s+/)[0] || "";
+        }
+        if (!firstName && cyrLines.length >= 2) {
+          const p2 = cyrLines[1].split(/\s+/);
+          firstName = p2[0] || "";
+          patronymic = p2[1] || "";
+        }
+      } else if (cyrLines.length > 0) {
+        const p1 = cyrLines[0].split(/\s+/);
+        lastName = p1[0] || "";
+        if (p1.length >= 2) firstName = p1[1];
+        if (p1.length >= 3) patronymic = p1[2];
+        if (cyrLines.length >= 2) {
+          const p2 = cyrLines[1].split(/\s+/);
+          if (!firstName && p2.length >= 1) firstName = p2[0];
+          if (!patronymic && p2.length >= 2) patronymic = p2[1];
+        }
+      } else if (latLines.length > 0) {
+        const latConverted = latLines.map(l => capitalizeFioWords(transliterateLatToRu(l))).filter(Boolean);
+        if (latConverted.length >= 1) {
+          const p1 = latConverted[0].split(/\s+/);
+          lastName = p1[0] || "";
+          if (p1.length >= 2) firstName = p1[1];
+        }
+        if (latConverted.length >= 2) {
+          const p2 = latConverted[1].split(/\s+/);
+          if (!firstName && p2.length >= 1) firstName = p2[0];
+          if (!patronymic && p2.length >= 2) patronymic = p2[1];
+        }
+      }
+
+      return [lastName, firstName, patronymic].filter(Boolean).join(" ").trim();
+    }
+
+    function ocrNormalizeNumericTokens(text) {
+      return String(text || "").replace(/[0-9OОDQIlІ|ZЗЧSБGBВgqоoзбвч]{2,}/g, tok => {
+        return tok.split("").map(ch => OCR_DIGIT_MAP[ch] || ch).join("");
       });
     }
 
@@ -2679,17 +3025,20 @@
       return ["", ""];
     }
 
-    function capitalizeFioWords(str) {
-      return String(str || "")
-        .split(/\s+/)
-        .filter(w => w.replace(/-/g, "").length >= 2)
-        .map(word =>
-          word.split("-")
-            .map(part => part ? part[0].toUpperCase() + part.slice(1).toLowerCase() : "")
-            .join("-")
-        )
-        .join(" ")
-        .trim();
+    function extractStrictLicenseFromText(rawText) {
+      const lines = String(rawText || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const prioritized = [];
+      lines.forEach(l => { if (/^[5SБ][\.\,\:\)\s]/.test(l)) prioritized.push(l); });
+      lines.forEach(l => { if (!prioritized.includes(l)) prioritized.push(l); });
+      prioritized.push(lines.join(" "));
+
+      for (const line of prioritized) {
+        const [fmt, cmp] = extractLicenseFromLineText(line);
+        if (cmp && cmp.length === 10) {
+          return { license_formatted: fmt, license_compact: cmp };
+        }
+      }
+      return { license_formatted: "", license_compact: "" };
     }
 
     function parseDriversLicenseText(rawText, ocrLines = null, imgMeta = null) {
@@ -2698,7 +3047,7 @@
         rawLineStrings = ocrLines
           .filter(l => {
             if (!l || !l.text || !l.text.trim()) return false;
-            if (l.bbox && l.bbox.x1 < imgMeta.width * 0.30 && l.bbox.y0 > imgMeta.height * 0.25) {
+            if (l.bbox && l.bbox.x1 < imgMeta.width * 0.32 && l.bbox.y0 > imgMeta.height * 0.24) {
               return false;
             }
             return true;
@@ -2709,173 +3058,196 @@
         rawLineStrings = String(rawText || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
       }
 
-      const lines = [];
-      for (const l of rawLineStrings) {
-        const splitMerged = l.replace(/\s+(?=2[\.\,\:\)]\s*[А-ЯЁа-яёA-Za-z]{2,})/g, "\n").split("\n");
-        for (const sub of splitMerged) {
-          if (sub.trim()) lines.push(sub.trim());
-        }
-      }
+      const joined = rawLineStrings.join("\n");
+      const fio = extractStrictFioFromText(joined);
+      const lic = extractStrictLicenseFromText(joined);
 
-      if (!lines.length) return null;
+      if (!fio && !lic.license_compact) return null;
+      return {
+        fio,
+        license_formatted: lic.license_formatted,
+        license_compact: lic.license_compact
+      };
+    }
 
-      const headerStems = [
-        "ВОДИТ", "ДИТЕЛЬ", "ТЕЛЬСК", "УДОСТ", "ДОСТОВ", "СТОВЕР", "ВЕРЕНИ",
-        "PERMIS", "CONDUIR", "DRIVER", "LICENSE"
-      ];
-      const noiseStems = [
-        "GREENTECH", "ROLEPLAY", "SERVER", "СЕРВЕР", "УБРАТЬ", "НАЖМИТЕ",
-        "КАТЕГОР", "СТАЖ", "ВЫДАН", "ДЕЙСТВИТ", "ПОДПИС"
-      ];
-      const stopSectionStems = [
-        "ОБЛ", "OBL", "КРАЙ", "KRAY", "РЕСП", "RESP", "ГОРОД", "GOROD",
-        "НИЖЕГОРОД", "NIZHEGOROD", "МОСКОВ", "АРЗАМАС", "ЮЖН", "БАТЫРЕВ", "ЛЫТКАРИН",
-        "ГИБДД", "GIBDD", "RUS"
-      ];
+    /**
+     * Сверка распознанных данных со списком водителей в базе (восстанавливает ФИО или 1 цифру номера)
+     */
+    function reconcileOcrWithDatabase(parsed) {
+      if (!parsed) return null;
+      const active = getActiveRecords();
+      if (!active.length) return parsed;
 
-      const isHeaderLine = up => headerStems.some(st => up.includes(st));
-      const isNoiseLine = up => noiseStems.some(st => up.includes(st));
-      const isStopSection = up => stopSectionStems.some(st => up.includes(st));
+      const result = Object.assign({}, parsed);
 
-      const joinedUpper = lines.join(" ").toUpperCase();
-      const hasCardMarkers =
-        isHeaderLine(joinedUpper) ||
-        isStopSection(joinedUpper) ||
-        lines.some(l => /^[125][\.\,\:\)\s]/.test(l));
-
-      let headerIdx = lines.findIndex(l => isHeaderLine(l.toUpperCase()));
-      const licCandidates = [];
-      lines.forEach(l => { if (/^[5SБ][\.\,\:\)\s]/.test(l)) licCandidates.push(l); });
-      if (headerIdx >= 0) {
-        for (let i = headerIdx; i < lines.length; i++) licCandidates.push(lines[i]);
-      }
-      lines.forEach(l => { if (!licCandidates.includes(l)) licCandidates.push(l); });
-      licCandidates.push(lines.join(" "));
-
-      let licFormatted = "";
-      let licCompact = "";
-      for (const c of licCandidates) {
-        const [fmt, cmp] = extractLicenseFromLineText(c);
-        if (cmp) {
-          licFormatted = fmt;
-          licCompact = cmp;
-          break;
-        }
-      }
-
-      if (!hasCardMarkers && !licCompact) return null;
-
-      let anchoredLastName = "";
-      let anchoredFirstPat = "";
-      const cyrNameLines = [];
-      const latNameLines = [];
-
-      const startIdx = headerIdx >= 0 ? headerIdx + 1 : 0;
-      for (let i = startIdx; i < lines.length; i++) {
-        const rawT = lines[i];
-        const upT = rawT.toUpperCase();
-
-        if (isHeaderLine(upT) || isNoiseLine(upT)) continue;
-
-        if (/\b\d{2}[\.\,]\d{2}[\.\,]\d{4}\b/.test(rawT)) break;
-        if (/^[34589][a-cа-с]?[\.\,\:\)]/.test(rawT)) break;
-        const [, rowLic] = extractLicenseFromLineText(rawT);
-        if (rowLic) break;
-        if (isStopSection(upT)) break;
-
-        const isItem1 = /^[1lI|][\.\,\:\)\s]+/.test(rawT);
-        const isItem2 = /^[2Z][\.\,\:\)\s]+/.test(rawT);
-
-        const stripped = rawT.replace(/^\s*[12lI|Z][\.\,\:\)\-]?\s*/, "").trim();
-        if (!stripped) continue;
-
-        const cyrOnly = stripped.replace(/[^А-ЯЁа-яё\s-]/g, " ").replace(/\s+/g, " ").trim();
-        const latOnly = stripped.replace(/[^A-Za-z\s-]/g, " ").replace(/\s+/g, " ").trim();
-
-        const cyrAlphaLen = cyrOnly.replace(/[^А-ЯЁа-яё]/g, "").length;
-        const latAlphaLen = latOnly.replace(/[^A-Za-z]/g, "").length;
-
-        if (cyrAlphaLen >= 2 && cyrAlphaLen >= latAlphaLen) {
-          const cleanCyr = capitalizeFioWords(cyrOnly);
-          if (cleanCyr) {
-            if (isItem1 && !anchoredLastName) {
-              anchoredLastName = cleanCyr;
-            } else if (isItem2 && !anchoredFirstPat) {
-              anchoredFirstPat = cleanCyr;
-            }
-            cyrNameLines.push(cleanCyr);
-          }
-        } else if (latAlphaLen >= 2) {
-          const cleanLat = capitalizeFioWords(latOnly);
-          if (cleanLat) {
-            latNameLines.push(cleanLat);
+      // 1. Если 10-значный № В/У точно совпал с базой — проверяем/восстанавливаем эталонное ФИО
+      if (result.license_compact && result.license_compact.length === 10) {
+        const exactLicRec = active.find(r => licenseMatches(result.license_compact, r.license_num));
+        if (exactLicRec && exactLicRec.fio) {
+          const wordCount = result.fio ? result.fio.split(/\s+/).length : 0;
+          if (wordCount < 2 || fioMatches(result.fio, exactLicRec.fio)) {
+            result.fio = exactLicRec.fio.trim();
+            result.auto_corrected = true;
           }
         }
+      }
 
-        if ((anchoredLastName && anchoredFirstPat) || (cyrNameLines.length >= 2 && latNameLines.length >= 2)) {
-          break;
+      // 2. Если ФИО совпало с базой, а в 10-значном № В/У ошиблась 1 цифра — исправляем её
+      if (result.fio && result.fio.split(/\s+/).length >= 2 && result.license_compact && result.license_compact.length === 10) {
+        const fuzzyCandidates = active.filter(r => {
+          const rDigits = normalizeLicenseDigits(r.license_num);
+          if (rDigits.length !== 10 || !fioMatches(result.fio, r.fio)) return false;
+          let diff = 0;
+          for (let i = 0; i < 10; i++) {
+            if (result.license_compact[i] !== rDigits[i]) diff++;
+          }
+          return diff === 1;
+        });
+
+        if (fuzzyCandidates.length === 1) {
+          const fixedDigits = normalizeLicenseDigits(fuzzyCandidates[0].license_num);
+          result.license_compact = fixedDigits;
+          result.license_formatted = `${fixedDigits.slice(0, 2)} ${fixedDigits.slice(2, 4)} ${fixedDigits.slice(4)}`;
+          result.fio = fuzzyCandidates[0].fio.trim();
+          result.auto_corrected = true;
         }
       }
 
-      let lastName = "";
-      let firstName = "";
-      let patronymic = "";
+      return result;
+    }
 
-      if (anchoredLastName || anchoredFirstPat) {
-        if (anchoredLastName) {
-          const p1 = anchoredLastName.split(/\s+/);
-          lastName = p1[0] || "";
-          if (p1.length >= 2) firstName = p1[1];
-          if (p1.length >= 3) patronymic = p1[2];
-        }
-        if (anchoredFirstPat) {
-          const p2 = anchoredFirstPat.split(/\s+/);
-          if (!firstName && p2.length >= 1) firstName = p2[0];
-          if (!patronymic && p2.length >= 2) patronymic = p2[1];
-        }
-        if (!lastName && cyrNameLines.length >= 1) {
-          lastName = cyrNameLines[0].split(/\s+/)[0] || "";
-        }
-        if (!firstName && cyrNameLines.length >= 2) {
-          const p2 = cyrNameLines[1].split(/\s+/);
-          firstName = p2[0] || "";
-          patronymic = p2[1] || "";
-        }
-      } else {
-        const src = cyrNameLines.length ? cyrNameLines : latNameLines.map(l => capitalizeFioWords(transliterateLatToRu(l)));
-        if (src.length >= 1) {
-          const p1 = src[0].split(/\s+/);
-          lastName = p1[0] || "";
-          if (p1.length >= 2) firstName = p1[1];
-          if (p1.length >= 3) patronymic = p1[2];
-        }
-        if (src.length >= 2) {
-          const p2 = src[1].split(/\s+/);
-          if (!firstName && p2.length >= 1) firstName = p2[0];
-          if (!patronymic && p2.length >= 2) patronymic = p2[1];
+    /**
+     * Распознавание одного кадра/изображения по зонам (карточка -> ФИО + № В/У + фоллбэк)
+     */
+    async function recognizeCardFromCanvas(fullCanvas, isLiveGuide = false, onStep = null) {
+      const card = detectLicenseCardBounds(fullCanvas, isLiveGuide);
+
+      // Зона 1: ФИО (пункты 1 и 2 в верхней правой части карточки)
+      const fioRect = {
+        x: card.x + Math.round(card.w * 0.37),
+        y: card.y + Math.round(card.h * 0.15),
+        w: Math.round(card.w * 0.61),
+        h: Math.round(card.h * 0.33)
+      };
+
+      // Зона 2: № В/У (пункт 5 в нижней правой части карточки)
+      const numRect = {
+        x: card.x + Math.round(card.w * 0.37),
+        y: card.y + Math.round(card.h * 0.60),
+        w: Math.round(card.w * 0.58),
+        h: Math.round(card.h * 0.22)
+      };
+
+      if (onStep) onStep("⏳ Считывание ФИО (зона 1–2)...");
+      const fioCanvas = renderCroppedZone(fullCanvas, fioRect, "red_channel", 1150);
+      const fioRes = await recognizeCanvas(fioCanvas, {
+        tessedit_pageseg_mode: "6",
+        tessedit_char_whitelist: ""
+      });
+      let fio = extractStrictFioFromText((fioRes && fioRes.data && fioRes.data.text) || "");
+
+      if (onStep) onStep("⏳ Считывание номера В/У (зона 5)...");
+      const numCanvas = renderCroppedZone(fullCanvas, numRect, "red_channel", 1100);
+      const numRes = await recognizeCanvas(numCanvas, {
+        tessedit_pageseg_mode: "6",
+        tessedit_char_whitelist: "0123456789 .:-ОоЗзБбВвЧчlI"
+      });
+      let licObj = extractStrictLicenseFromText((numRes && numRes.data && numRes.data.text) || "");
+
+      // Если ФИО или номер считались не полностью — второй проход по всей вырезанной карточке
+      if (!fio || fio.split(/\s+/).length < 2 || !licObj.license_compact || licObj.license_compact.length < 10) {
+        if (onStep) onStep("⏳ Уточнение по всей карточке В/У...");
+        const cardCanvas = renderCroppedZone(fullCanvas, card, "grayscale", 1450);
+        const cardRes = await recognizeCanvas(cardCanvas, {
+          tessedit_pageseg_mode: "6",
+          tessedit_char_whitelist: ""
+        });
+        const fallbackParsed = parseDriversLicenseText(
+          (cardRes && cardRes.data && cardRes.data.text) || "",
+          cardRes && cardRes.data && cardRes.data.lines,
+          { width: cardCanvas.width, height: cardCanvas.height }
+        );
+
+        if (fallbackParsed) {
+          const oldWords = fio ? fio.split(/\s+/).length : 0;
+          const newWords = fallbackParsed.fio ? fallbackParsed.fio.split(/\s+/).length : 0;
+          if (newWords > oldWords) {
+            fio = fallbackParsed.fio;
+          }
+          if ((!licObj.license_compact || licObj.license_compact.length < 10) && fallbackParsed.license_compact) {
+            licObj = {
+              license_formatted: fallbackParsed.license_formatted,
+              license_compact: fallbackParsed.license_compact
+            };
+          }
         }
       }
 
-      if ((!lastName || !firstName) && latNameLines.length > 0) {
-        const latConverted = latNameLines.map(l => capitalizeFioWords(transliterateLatToRu(l)));
-        if (!lastName && latConverted[0]) {
-          lastName = latConverted[0].split(/\s+/)[0] || "";
-        }
-        if (!firstName && latConverted[1]) {
-          const p2 = latConverted[1].split(/\s+/);
-          firstName = p2[0] || "";
-          if (!patronymic && p2[1]) patronymic = p2[1];
-        }
-      }
-
-      const fullFio = [lastName, firstName, patronymic].filter(Boolean).join(" ").trim();
-      if (!fullFio && !licCompact) return null;
+      if (!fio && !licObj.license_compact) return null;
 
       return {
-        fio: fullFio,
-        license_formatted: licFormatted,
-        license_compact: licCompact
+        fio,
+        license_formatted: licObj.license_formatted,
+        license_compact: licObj.license_compact
       };
+    }
+
+    function displayOcrOutcome(parsed) {
+      const prog = document.getElementById("ocr-progress");
+      const resBox = document.getElementById("ocr-result-box");
+
+      if (!parsed) {
+        prog.textContent = "❌ Карточка В/У не распознана. Поднесите камеру ближе и сфотографируйте чётче.";
+        showToast("Карточка В/У не найдена на снимке");
+        return;
+      }
+
+      const finalParsed = reconcileOcrWithDatabase(parsed);
+      lastOcrParsed = finalParsed;
+
+      prog.textContent = finalParsed.auto_corrected
+        ? "✅ Водительское удостоверение считано и сверено с базой!"
+        : "✅ Водительское удостоверение успешно считано!";
+      resBox.style.display = "block";
+
+      const fioDisp = finalParsed.fio || "—";
+      const licDisp = finalParsed.license_formatted || finalParsed.license_compact || "—";
+      document.getElementById("ocr-parsed-text").innerHTML = `ФИО: ${escapeHtml(fioDisp)}<br/>№ В/У: ${escapeHtml(licDisp)}`;
+
+      if (finalParsed.fio) {
+        document.getElementById("inp-fio").value = finalParsed.fio;
+      }
+      if (licDisp !== "—") {
+        document.getElementById("inp-license").value = licDisp;
+      }
+      onIdentityChange();
+
+      const active = getActiveRecords();
+      const matches = active.filter(r => {
+        const byLic = finalParsed.license_compact && licenseMatches(finalParsed.license_compact, r.license_num);
+        const byFio = finalParsed.fio && fioMatches(finalParsed.fio, r.fio);
+        return byLic || byFio;
+      });
+
+      const matchEl = document.getElementById("ocr-match-status");
+      if (matches.length > 0) {
+        const last = matches[0];
+        matchEl.innerHTML = `<span style="color:var(--accent-red-text); font-weight:800;">🚨 СОВПАДЕНИЕ В БАЗЕ (${matches.length} раз)!</span><br/>
+          Посл.: ${escapeHtml(last.created_at.slice(5, 16))} — ${escapeHtml(last.violation)}`;
+
+        flashingIds = new Set(matches.map(m => m.id));
+        renderRecords();
+
+        const banner = document.getElementById("alarm-banner");
+        document.getElementById("alarm-body").innerHTML =
+          `Водитель: <b>${escapeHtml(fioDisp)}</b> | В/У: <b>${escapeHtml(licDisp)}</b><br/>` +
+          `Ранее предупреждался: <b>${matches.length} раз(а)</b>. Посл.: ${escapeHtml(last.violation)}`;
+        banner.classList.add("active");
+        play5SecAlarm();
+      } else {
+        matchEl.innerHTML = `<span style="color:var(--accent-green-text); font-weight:700;">✓ В базе должников не числится (первичная проверка).</span>`;
+        playBeep(false);
+      }
     }
 
     function triggerQuickOcr(mode) {
@@ -2923,16 +3295,32 @@
       }
     }
 
-    function captureFromLiveCamera() {
+    async function captureFromLiveCamera() {
       const video = document.getElementById("ocr-video");
       if (!video || !video.videoWidth) return;
-      const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-      const dataUrl = canvas.toDataURL("image/png");
+      const prog = document.getElementById("ocr-progress");
+      const resBox = document.getElementById("ocr-result-box");
+      resBox.style.display = "none";
+
+      if (typeof Tesseract === "undefined") {
+        prog.textContent = "⚠ Модуль OCR ещё загружается или нет интернета. Проверьте подключение и повторите.";
+        showToast("⚠ OCR-движок недоступен без интернета");
+        return;
+      }
+
+      // Снимаем серию из 3 кадров для подавления мерцания и муара монитора
+      const frames = [];
+      for (let i = 0; i < 3; i++) {
+        const c = document.createElement("canvas");
+        c.width = video.videoWidth;
+        c.height = video.videoHeight;
+        c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
+        frames.push(c);
+        if (i < 2) await new Promise(r => setTimeout(r, 180));
+      }
+
+      const dataUrl = frames[frames.length - 1].toDataURL("image/png");
       const img = document.getElementById("ocr-preview-img");
       img.src = dataUrl;
       img.style.display = "block";
@@ -2945,7 +3333,47 @@
         document.getElementById("btn-toggle-cam").textContent = "📹 Включить камеру";
         document.getElementById("btn-snap-cam").style.display = "none";
       }
-      runOcrOnImage(dataUrl);
+
+      try {
+        const fioVotes = new Map();
+        const licVotes = new Map();
+
+        for (let i = 0; i < frames.length; i++) {
+          prog.textContent = `⏳ Анализ кадра ${i + 1} из ${frames.length}...`;
+          const res = await recognizeCardFromCanvas(frames[i], true);
+          if (!res) continue;
+
+          if (res.fio) {
+            fioVotes.set(res.fio, (fioVotes.get(res.fio) || 0) + 1);
+          }
+          if (res.license_compact && res.license_compact.length === 10) {
+            licVotes.set(res.license_compact, (licVotes.get(res.license_compact) || 0) + 1);
+          }
+
+          // Если первые 2 кадра полностью совпали — завершаем досрочно
+          const topFioCount = Math.max(0, ...fioVotes.values());
+          const topLicCount = Math.max(0, ...licVotes.values());
+          if (topFioCount >= 2 && topLicCount >= 2) break;
+        }
+
+        const bestFio = [...fioVotes.entries()]
+          .sort((a, b) => (b[1] - a[1]) || (b[0].split(/\s+/).length - a[0].split(/\s+/).length))[0]?.[0] || "";
+        const bestLic = [...licVotes.entries()]
+          .sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+
+        if (!bestFio && !bestLic) {
+          displayOcrOutcome(null);
+          return;
+        }
+
+        displayOcrOutcome({
+          fio: bestFio,
+          license_compact: bestLic,
+          license_formatted: bestLic.length === 10 ? `${bestLic.slice(0, 2)} ${bestLic.slice(2, 4)} ${bestLic.slice(4)}` : bestLic
+        });
+      } catch (err) {
+        prog.textContent = `❌ Ошибка сканера: ${err.message}`;
+      }
     }
 
     function handleOcrFile(event) {
@@ -2978,109 +3406,13 @@
         return;
       }
 
-      prog.textContent = "⏳ Очистка фона карточки В/У и повышение чёткости...";
+      prog.textContent = "⏳ Поиск карточки В/У и улучшение чёткости...";
       try {
-        const prepRed = await preprocessLicenseImage(imageSrc, "red_channel");
-        const res1 = await Tesseract.recognize(prepRed.dataUrl, "rus+eng", {
-          logger: m => {
-            if (m.status === "recognizing text") {
-              prog.textContent = `⏳ Сканирование карточки В/У: ${Math.round((m.progress || 0) * 100)}%`;
-            }
-          }
+        const fullCanvas = await loadSourceToCanvas(imageSrc);
+        const parsed = await recognizeCardFromCanvas(fullCanvas, false, stepTxt => {
+          prog.textContent = stepTxt;
         });
-
-        let parsed = parseDriversLicenseText(
-          (res1 && res1.data && res1.data.text) || "",
-          res1 && res1.data && res1.data.lines,
-          prepRed
-        );
-
-        const needSecondPass =
-          !parsed ||
-          !parsed.fio ||
-          parsed.fio.split(/\s+/).length < 2 ||
-          !parsed.license_compact ||
-          parsed.license_compact.length < 10;
-
-        if (needSecondPass) {
-          prog.textContent = "⏳ Уточнение распознавания (дополнительный проход)...";
-          const prepGray = await preprocessLicenseImage(imageSrc, "grayscale");
-          const res2 = await Tesseract.recognize(prepGray.dataUrl, "rus+eng", {
-            logger: m => {
-              if (m.status === "recognizing text") {
-                prog.textContent = `⏳ Уточнение данных В/У: ${Math.round((m.progress || 0) * 100)}%`;
-              }
-            }
-          });
-          const parsed2 = parseDriversLicenseText(
-            (res2 && res2.data && res2.data.text) || "",
-            res2 && res2.data && res2.data.lines,
-            prepGray
-          );
-
-          if (parsed2) {
-            if (!parsed) {
-              parsed = parsed2;
-            } else {
-              const words1 = parsed.fio ? parsed.fio.split(/\s+/).length : 0;
-              const words2 = parsed2.fio ? parsed2.fio.split(/\s+/).length : 0;
-              if (words2 > words1) parsed.fio = parsed2.fio;
-              if ((!parsed.license_compact || parsed.license_compact.length < 10) && parsed2.license_compact) {
-                parsed.license_formatted = parsed2.license_formatted;
-                parsed.license_compact = parsed2.license_compact;
-              }
-            }
-          }
-        }
-
-        if (!parsed) {
-          prog.textContent = "❌ Карточка В/У не распознана. Поднесите камеру ближе и сфотографируйте чётче.";
-          showToast("Карточка В/У не найдена на снимке");
-          return;
-        }
-
-        lastOcrParsed = parsed;
-        prog.textContent = "✅ Водительское удостоверение успешно считано!";
-        resBox.style.display = "block";
-
-        const fioDisp = parsed.fio || "—";
-        const licDisp = parsed.license_formatted || parsed.license_compact || "—";
-        document.getElementById("ocr-parsed-text").innerHTML = `ФИО: ${escapeHtml(fioDisp)}<br/>№ В/У: ${escapeHtml(licDisp)}`;
-
-        if (parsed.fio) {
-          document.getElementById("inp-fio").value = parsed.fio;
-        }
-        if (licDisp !== "—") {
-          document.getElementById("inp-license").value = licDisp;
-        }
-        onIdentityChange();
-
-        const active = getActiveRecords();
-        const matches = active.filter(r => {
-          const byLic = parsed.license_compact && licenseMatches(parsed.license_compact, r.license_num);
-          const byFio = parsed.fio && fioMatches(parsed.fio, r.fio);
-          return byLic || byFio;
-        });
-
-        const matchEl = document.getElementById("ocr-match-status");
-        if (matches.length > 0) {
-          const last = matches[0];
-          matchEl.innerHTML = `<span style="color:var(--accent-red-text); font-weight:800;">🚨 СОВПАДЕНИЕ В БАЗЕ (${matches.length} раз)!</span><br/>
-            Посл.: ${escapeHtml(last.created_at.slice(5, 16))} — ${escapeHtml(last.violation)}`;
-
-          flashingIds = new Set(matches.map(m => m.id));
-          renderRecords();
-
-          const banner = document.getElementById("alarm-banner");
-          document.getElementById("alarm-body").innerHTML =
-            `Водитель: <b>${escapeHtml(fioDisp)}</b> | В/У: <b>${escapeHtml(licDisp)}</b><br/>` +
-            `Ранее предупреждался: <b>${matches.length} раз(а)</b>. Посл.: ${escapeHtml(last.violation)}`;
-          banner.classList.add("active");
-          play5SecAlarm();
-        } else {
-          matchEl.innerHTML = `<span style="color:var(--accent-green-text); font-weight:700;">✓ В базе должников не числится (первичная проверка).</span>`;
-          playBeep(false);
-        }
+        displayOcrOutcome(parsed);
       } catch (err) {
         prog.textContent = `❌ Ошибка сканера: ${err.message}`;
       }
