@@ -847,4 +847,1781 @@
         </div>
 
         <div class="form-group">
-       
+          <label class="field-lbl" for="inp-fio">ФИО водителя *</label>
+          <input type="text" id="inp-fio" placeholder="Например: Фомин Геннадий Петрович" oninput="onIdentityChange()" />
+        </div>
+
+        <div class="form-group">
+          <label class="field-lbl" for="inp-license">№ Водительского удостоверения * (XX XX XXXXXX)</label>
+          <input type="text" id="inp-license" placeholder="52 01 258665" oninput="onLicenseInput(this)" />
+        </div>
+
+        <div class="form-row-2 form-group">
+          <div>
+            <label class="field-lbl" for="inp-make">Марка авто *</label>
+            <input type="text" id="inp-make" placeholder="BMW / Lada" />
+          </div>
+          <div>
+            <label class="field-lbl" for="inp-model">Модель</label>
+            <input type="text" id="inp-model" placeholder="M5 F90 / Vesta" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="field-lbl" for="inp-plate">Гос. номер (ГРЗ) *</label>
+          <div class="plate-row">
+            <input type="text" id="inp-plate" placeholder="А 777 АА 52" oninput="onIdentityChange()" />
+            <div class="ru-plate" title="Предпросмотр ГРЗ">
+              <div class="ru-plate-main" id="plate-main">А 000 АА</div>
+              <div class="ru-plate-reg">
+                <span id="plate-reg">52</span>
+                <div class="ru-flag"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="field-lbl" for="inp-violation">Нарушение (статья КоАП) *</label>
+          <input type="text" id="inp-violation" placeholder="Выберите ниже или введите вручную" />
+          <div class="chips-row">
+            <button type="button" class="chip-btn" onclick="setViolation('Ч. 3.1 ст. 12.5 КоАП (тонировка)')">🕶️ Тонировка</button>
+            <button type="button" class="chip-btn" onclick="setViolation('Ст. 12.6 КоАП (ремень безопасности)')">🔒 Ремень</button>
+            <button type="button" class="chip-btn" onclick="setViolation('Ст. 12.20 КоАП (световые приборы / фары)')">💡 Фары</button>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 2fr 1fr; gap:8px; margin-top:14px;">
+          <button type="button" class="btn btn-green" onclick="submitRecord()">✅ Внести в базу</button>
+          <button type="button" class="btn btn-dark" onclick="clearForm()">Очистить</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: DATABASE ==================== -->
+    <section class="tab-page" id="tab-db">
+      <div class="card" style="padding:10px 12px;">
+        <div class="search-bar">
+          <input type="text" id="inp-search" placeholder="🔍 Поиск: ФИО, № В/У, ГРЗ, авто, инспектор..." oninput="renderRecords()" />
+          <button type="button" class="btn btn-dark btn-sm" onclick="manualSync(false)" title="Синхронизировать">🔄</button>
+        </div>
+        <div class="filter-row">
+          <label class="toggle-lbl">
+            <input type="checkbox" id="chk-only-repeat" onchange="renderRecords()" />
+            <span>Только повторные нарушители</span>
+          </label>
+          <span id="filtered-count-lbl">Показано: 0</span>
+        </div>
+      </div>
+
+      <div id="records-container"></div>
+    </section>
+
+    <!-- ==================== TAB 3: OCR SCANNER ==================== -->
+    <section class="tab-page" id="tab-ocr">
+      <div class="card">
+        <div class="card-title">
+          <span>Авто-сканер В/У (OCR)</span>
+          <span style="font-size:11px; color:#34D399;">GreenTech RP</span>
+        </div>
+
+        <p style="font-size:12px; color:var(--text-secondary); margin:0 0 10px 0;">
+          Наведите камеру телефона на карточку водительского удостоверения на экране монитора или загрузите скриншот из галереи. База автоматически считает <b>ФИО</b> и <b>10-значный № В/У</b> и проверит водителя на повторные нарушения.
+        </p>
+
+        <div class="camera-box" id="camera-box">
+          <div id="camera-placeholder" style="text-align:center; padding:20px; color:var(--text-muted);">
+            <div style="font-size:32px; margin-bottom:6px;">🪪</div>
+            <div>Камера не активна или фото не выбрано</div>
+          </div>
+          <video id="ocr-video" autoplay playsinline style="display:none;"></video>
+          <img id="ocr-preview-img" alt="Снимок В/У" style="display:none;" />
+          <div class="camera-guide" id="camera-guide" style="display:none;">
+            <span class="camera-guide-hint">Поместите карточку В/У в рамку</span>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:8px;">
+          <button type="button" class="btn btn-blue btn-sm" id="btn-toggle-cam" onclick="toggleLiveCamera()">
+            📹 Включить камеру
+          </button>
+          <button type="button" class="btn btn-green btn-sm" id="btn-snap-cam" onclick="captureFromLiveCamera()" style="display:none;">
+            📸 Снять и проверить
+          </button>
+          <button type="button" class="btn btn-dark btn-sm" onclick="document.getElementById('file-ocr-gallery').click()">
+            🖼️ Выбрать фото / скрин
+          </button>
+        </div>
+
+        <input type="file" id="file-ocr-camera" accept="image/*" capture="environment" style="display:none;" onchange="handleOcrFile(event)" />
+        <input type="file" id="file-ocr-gallery" accept="image/*" style="display:none;" onchange="handleOcrFile(event)" />
+
+        <div class="ocr-progress" id="ocr-progress">Готов к распознаванию В/У.</div>
+
+        <div class="ocr-result-box" id="ocr-result-box" style="display:none;">
+          <div style="font-size:11px; color:#93C5FD; font-weight:700; margin-bottom:4px;">РАСПОЗНАННЫЕ ДАННЫЕ В/У:</div>
+          <div id="ocr-parsed-text" style="font-size:13.5px; font-weight:700; margin-bottom:8px;"></div>
+          <div id="ocr-match-status" style="font-size:12.5px; margin-bottom:10px;"></div>
+          <button type="button" class="btn btn-blue btn-block btn-sm" onclick="transferOcrToForm()">
+            📝 Перенести ФИО и № В/У в форму оформления
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: INSPECTOR & CLOUD SETTINGS ==================== -->
+    <section class="tab-page" id="tab-settings">
+      <!-- INSPECTOR MANAGER -->
+      <div class="card">
+        <div class="card-title">
+          <span>👮 Экипаж / Регистрация инспектора</span>
+        </div>
+
+        <div id="inspectors-list" style="margin-bottom:10px;"></div>
+
+        <div class="form-row-2 form-group">
+          <div>
+            <label class="field-lbl" for="new-insp-rank">Звание</label>
+            <select id="new-insp-rank"></select>
+          </div>
+          <div>
+            <label class="field-lbl" for="new-insp-name">Фамилия И.О.</label>
+            <input type="text" id="new-insp-name" placeholder="Иванов И.И." />
+          </div>
+        </div>
+        <button type="button" class="btn btn-blue btn-block btn-sm" onclick="addInspector()">
+          ➕ Зарегистрировать и выбрать инспектора
+        </button>
+      </div>
+
+      <!-- CLOUD SYNC SETTINGS -->
+      <div class="card">
+        <div class="card-title">
+          <span>🌐 Общая облачная база отдела</span>
+        </div>
+
+        <div class="form-group">
+          <label class="field-lbl" for="cfg-sync-url">Ссылка на Google Apps Script Web App или Firebase</label>
+          <input type="url" id="cfg-sync-url" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+
+        <div class="form-group">
+          <label class="field-lbl" for="cfg-dept-code">Код подразделения (лист таблицы)</label>
+          <input type="text" id="cfg-dept-code" placeholder="GREENTECH-DPS" />
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:8px;">
+          <button type="button" class="btn btn-green btn-sm" onclick="saveCloudSettings()">
+            💾 Сохранить и синхр.
+          </button>
+          <button type="button" class="btn btn-dark btn-sm" onclick="shareConfigCode()">
+            🔗 Код для коллег
+          </button>
+        </div>
+
+        <div style="margin-top:8px;">
+          <button type="button" class="btn btn-dark btn-block btn-sm" onclick="importConfigCode()">
+            📥 Вставить код настройки от коллеги
+          </button>
+        </div>
+      </div>
+
+      <!-- TOOLS & INSTALL GUIDE -->
+      <div class="card">
+        <div class="card-title">
+          <span>⚙️ Звук, экспорт и установка на телефон</span>
+        </div>
+
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+          <label class="toggle-lbl" style="font-size:13px; color:var(--text-primary);">
+            <input type="checkbox" id="cfg-sound" checked onchange="saveSoundPref()" />
+            <span>Звуковые сигналы и тревога (5 сек)</span>
+          </label>
+          <button type="button" class="btn btn-dark btn-sm" onclick="playBeep(true)">🔊 Тест</button>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:10px;">
+          <button type="button" class="btn btn-dark btn-sm" onclick="exportCsv()">📤 Экспорт CSV</button>
+          <button type="button" class="btn btn-dark btn-sm" onclick="exportBackupJson()">💾 Бэкап JSON</button>
+        </div>
+
+        <div class="hint-box">
+          <b>Как поставить как отдельное приложение на Android:</b><br/>
+          Откройте этот файл в браузере <b>Google Chrome</b> → нажмите три точки <b>⋮</b> в правом верхнем углу → выберите <b>«Добавить на гл. экран»</b> (или <b>«Установить приложение»</b>). На рабочем столе телефона появится иконка <b>АИУС ГИБДД</b> без рамок браузера.
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- BOTTOM NAVIGATION -->
+  <nav class="bottom-nav">
+    <button class="nav-item active" id="nav-form" onclick="switchTab('form')">
+      <span class="nav-ico">📝</span>
+      <span>Оформить</span>
+    </button>
+    <button class="nav-item" id="nav-db" onclick="switchTab('db')">
+      <span class="nav-ico">📋</span>
+      <span id="nav-db-lbl">База (0)</span>
+    </button>
+    <button class="nav-item" id="nav-ocr" onclick="switchTab('ocr')">
+      <span class="nav-ico">📷</span>
+      <span>Сканер В/У</span>
+    </button>
+    <button class="nav-item" id="nav-settings" onclick="switchTab('settings')">
+      <span class="nav-ico">⚙️</span>
+      <span>Настройки</span>
+    </button>
+  </nav>
+
+  <!-- DRIVER DOSSIER MODAL -->
+  <div class="modal-backdrop" id="dossier-modal" onclick="if(event.target===this) closeDossier()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="modal-title" id="dossier-title">ДОСЬЕ ВОДИТЕЛЯ</div>
+        <button type="button" class="close-x" onclick="closeDossier()">✕</button>
+      </div>
+      <div id="dossier-meta" style="font-size:12.5px; color:#CBD5E1; margin-bottom:10px;"></div>
+      <div id="dossier-list"></div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast" id="toast"></div>
+
+  <!-- Tesseract.js for client-side OCR (loaded asynchronously; app works offline too) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" async></script>
+
+  <script>
+    // ==================== PWA MANIFEST & ICON BOOTSTRAP ====================
+    (function initPwaMeta() {
+      const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#1D4ED8"/>
+            <stop offset="100%" stop-color="#080C14"/>
+          </linearGradient>
+        </defs>
+        <rect width="128" height="128" rx="28" fill="url(#g)"/>
+        <path d="M64 16 L104 32 V62 C104 88 86 106 64 114 C42 106 24 88 24 62 V32 Z" fill="#0F172A" stroke="#3B82F6" stroke-width="5"/>
+        <text x="64" y="64" text-anchor="middle" fill="#F8FAFC" font-family="Arial,sans-serif" font-weight="900" font-size="22">ГИБДД</text>
+        <text x="64" y="84" text-anchor="middle" fill="#60A5FA" font-family="Arial,sans-serif" font-weight="700" font-size="11">GREENTECH</text>
+      </svg>`;
+      const iconUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgIcon);
+      document.getElementById("app-icon").setAttribute("href", iconUrl);
+
+      const manifest = {
+        name: "АИУС ГИБДД — База должников газмяса",
+        short_name: "АИУС ГИБДД",
+        start_url: ".",
+        display: "standalone",
+        background_color: "#080C14",
+        theme_color: "#0D1322",
+        icons: [{ src: iconUrl, sizes: "192x192", type: "image/svg+xml" }]
+      };
+      const manUrl = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(manifest));
+      document.getElementById("pwa-manifest").setAttribute("href", manUrl);
+    })();
+
+    // ==================== CONSTANTS & STORAGE KEYS ====================
+    const STORAGE_RECORDS_KEY = "gazmyas_gai_warnings_v1";
+    const STORAGE_CONFIG_KEY = "gazmyas_gai_config_v1";
+
+    const RANKS = [
+      "Рядовой полиции",
+      "Мл. сержант полиции",
+      "Сержант полиции",
+      "Ст. сержант полиции",
+      "Старшина полиции",
+      "Прапорщик полиции",
+      "Ст. прапорщик полиции",
+      "Мл. лейтенант полиции",
+      "Лейтенант полиции",
+      "Ст. лейтенант полиции",
+      "Капитан полиции",
+      "Майор полиции",
+      "Подполковник полиции",
+      "Полковник полиции"
+    ];
+
+    let allRecords = [];
+    let config = {
+      sync_url: "",
+      department_code: "GREENTECH-DPS",
+      inspectors: [],
+      active_inspector_id: "",
+      sound_enabled: true
+    };
+
+    let flashingIds = new Set();
+    let alarmTimer = null;
+    let lastOcrParsed = null;
+    let liveStream = null;
+    let isSyncing = false;
+
+    // ==================== NORMALIZATION & MATCHING ====================
+    function uuidv4() {
+      if (crypto && crypto.randomUUID) return crypto.randomUUID();
+      return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function(c) {
+        const r = Math.random() * 16 | 0;
+        const v = c === "x" ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+      });
+    }
+
+    function nowFormatted() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function normalizeTimestamp(val) {
+      if (!val) return "";
+      const s = String(val).trim();
+      if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)) return s;
+      const d = new Date(s);
+      if (!isNaN(d.getTime())) {
+        const pad = n => String(n).padStart(2, "0");
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      }
+      return s;
+    }
+
+    function bumpTimestampOneSec(tsStr) {
+      const d = new Date(tsStr.replace(" ", "T"));
+      if (isNaN(d.getTime())) return nowFormatted();
+      d.setSeconds(d.getSeconds() + 1);
+      const pad = n => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function normalizePlate(text) {
+      return String(text || "").trim().toUpperCase().replace(/\s+/g, " ");
+    }
+
+    function normalizeStr(text) {
+      return String(text || "").trim().toLowerCase().replace(/\s+/g, " ");
+    }
+
+    function formatPlateParts(plate) {
+      const p = normalizePlate(plate);
+      if (!p) return ["А 000 АА", "52"];
+      const m = p.match(/^([А-ЯA-Z]\s*\d{3}\s*[А-ЯA-Z]{2})\s*(\d{2,3})?$/);
+      if (m) {
+        return [m[1], m[2] ? m[2] : "RUS"];
+      }
+      if (p.length > 10) return [p.slice(0, 10), "RUS"];
+      return [p, "RUS"];
+    }
+
+    function shortRank(rank) {
+      const map = {
+        "Мл. сержант полиции": "Мл. с-т",
+        "Сержант полиции": "С-т",
+        "Ст. сержант полиции": "Ст. с-т",
+        "Старшина полиции": "Старшина",
+        "Прапорщик полиции": "Пр-к",
+        "Ст. прапорщик полиции": "Ст. пр-к",
+        "Мл. лейтенант полиции": "Мл. л-т",
+        "Лейтенант полиции": "Л-т",
+        "Ст. лейтенант полиции": "Ст. л-т",
+        "Капитан полиции": "К-н",
+        "Майор полиции": "М-р",
+        "Подполковник полиции": "П/п-к",
+        "Полковник полиции": "П-к",
+        "Рядовой полиции": "Рядовой"
+      };
+      return map[rank] || String(rank || "").replace(" полиции", "");
+    }
+
+    const OCR_DIGIT_MAP = {
+      "О": "0", "O": "0", "D": "0", "Q": "0",
+      "I": "1", "l": "1", "|": "1", "І": "1",
+      "Z": "2",
+      "З": "3",
+      "Ч": "4",
+      "S": "5",
+      "Б": "6", "G": "6", "b": "6",
+      "T": "7",
+      "B": "8", "В": "8",
+      "g": "9", "q": "9"
+    };
+
+    function normalizeLicenseDigits(lic) {
+      let cleaned = String(lic || "").toUpperCase().replace(/[^0-9A-ZА-Я]/g, "");
+      if (!cleaned) return "";
+      if (/\d/.test(cleaned)) {
+        cleaned = cleaned.split("").map(ch => OCR_DIGIT_MAP[ch] || ch).join("");
+      }
+      return cleaned;
+    }
+
+    function licenseMatches(licA, licB) {
+      const a = normalizeLicenseDigits(licA);
+      const b = normalizeLicenseDigits(licB);
+      if (a.length < 6 || b.length < 6) return false;
+      if (a === b) return true;
+      if (a.length === 10 && b.length === 6 && a.endsWith(b)) return true;
+      if (b.length === 10 && a.length === 6 && b.endsWith(a)) return true;
+      return false;
+    }
+
+    const CYR_TO_LAT = {
+      "а":"a","б":"b","в":"v","г":"g","д":"d","е":"e","ё":"e","ж":"zh","з":"z","и":"i","й":"y",
+      "к":"k","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"u","ф":"f",
+      "х":"kh","ц":"ts","ч":"ch","ш":"sh","щ":"shch","ъ":"","ы":"y","ь":"","э":"e","ю":"yu","я":"ya"
+    };
+
+    function transliterateRuToLat(text) {
+      return String(text || "").toLowerCase().split("").map(ch => CYR_TO_LAT[ch] ?? ch).join("").replace(/[^a-z0-9\s]/g, "").trim();
+    }
+
+    function transliterateLatToRu(text) {
+      let s = String(text || "").toLowerCase();
+      const multi = [
+        ["shch", "щ"], ["sch", "щ"], ["zh", "ж"], ["kh", "х"],
+        ["ts", "ц"], ["ch", "ч"], ["sh", "ш"], ["yu", "ю"],
+        ["ya", "я"], ["yo", "ё"], ["ye", "е"], ["ey", "ей"],
+        ["ay", "ай"], ["oy", "ой"], ["uy", "уй"]
+      ];
+      for (const [lat, cyr] of multi) {
+        s = s.split(lat).join(cyr);
+      }
+      const single = {
+        "a":"а","b":"б","v":"в","g":"г","d":"д","e":"е","z":"з","i":"и","y":"й",
+        "k":"к","l":"л","m":"м","n":"н","o":"о","p":"п","r":"р","s":"с","t":"т",
+        "u":"у","f":"ф","h":"х","c":"к","w":"в","x":"кс","j":"дж","q":"к"
+      };
+      return s.split("").map(ch => single[ch] ?? ch).join("");
+    }
+
+    function extractFioSignature(fio) {
+      const cleaned = String(fio || "").toLowerCase().replace(/[^а-яёa-z\s\.-]/g, " ").replace(/[\.\-]/g, " ");
+      const tokens = cleaned.split(/\s+/).filter(Boolean);
+      const latTokens = tokens.map(t => transliterateRuToLat(t)).filter(Boolean);
+      return {
+        raw: tokens.join(" "),
+        lat: latTokens.join(" "),
+        last: tokens[0] || "",
+        lastLat: latTokens[0] || "",
+        firstInit: tokens[1] ? tokens[1][0] : "",
+        firstInitLat: latTokens[1] ? latTokens[1][0] : "",
+        patInit: tokens[2] ? tokens[2][0] : "",
+        patInitLat: latTokens[2] ? latTokens[2][0] : "",
+        tokenCount: tokens.length
+      };
+    }
+
+    function fioMatches(cardFio, dbFio) {
+      const c = extractFioSignature(cardFio);
+      const d = extractFioSignature(dbFio);
+      if (!c.last || !d.last) return false;
+      if (c.raw === d.raw || (c.lat && c.lat === d.lat)) return true;
+      const sameLast = (c.last === d.last) || (c.lastLat && c.lastLat === d.lastLat);
+      if (!sameLast) return false;
+      if (d.tokenCount === 1 && d.last.length >= 4) return true;
+      if (c.firstInit && d.firstInit) {
+        const sameFirst = (c.firstInit === d.firstInit) || (c.firstInitLat && c.firstInitLat === d.firstInitLat);
+        if (!sameFirst) return false;
+        if (c.patInit && d.patInit) {
+          return (c.patInit === d.patInit) || (c.patInitLat && c.patInitLat === d.patInitLat);
+        }
+        return true;
+      }
+      return false;
+    }
+
+    // ==================== PERSISTENCE & CLOUD SYNC ====================
+    function loadState() {
+      try {
+        const rawRecs = localStorage.getItem(STORAGE_RECORDS_KEY);
+        if (rawRecs) allRecords = JSON.parse(rawRecs) || [];
+      } catch (e) {
+        allRecords = [];
+      }
+      try {
+        const rawCfg = localStorage.getItem(STORAGE_CONFIG_KEY);
+        if (rawCfg) {
+          const parsed = JSON.parse(rawCfg);
+          config = Object.assign(config, parsed);
+        }
+      } catch (e) {}
+
+      if (window.location.hash && window.location.hash.startsWith("#cfg=")) {
+        try {
+          const b64 = decodeURIComponent(window.location.hash.slice(5));
+          const shared = JSON.parse(decodeURIComponent(escape(atob(b64))));
+          if (shared.sync_url) config.sync_url = shared.sync_url;
+          if (shared.department_code) config.department_code = shared.department_code;
+          saveConfig();
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+          showToast("✅ Настройки общей базы применены!");
+        } catch (e) {}
+      }
+    }
+
+    function saveRecords() {
+      localStorage.setItem(STORAGE_RECORDS_KEY, JSON.stringify(allRecords));
+    }
+
+    function saveConfig() {
+      localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(config));
+    }
+
+    function getActiveRecords() {
+      return allRecords
+        .filter(r => Number(r.deleted || 0) === 0)
+        .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
+    }
+
+    function mergeRemoteRecords(remoteList) {
+      if (!Array.isArray(remoteList)) return 0;
+      let changed = 0;
+      const map = new Map(allRecords.map(r => [String(r.id), r]));
+
+      for (const r of remoteList) {
+        if (!r || !r.id) continue;
+        const rid = String(r.id);
+        const rCreated = normalizeTimestamp(r.created_at || "");
+        const rUpdated = normalizeTimestamp(r.updated_at || r.created_at || "");
+        const rDeleted = Number(r.deleted || 0);
+
+        const ex = map.get(rid);
+        if (!ex) {
+          const newRec = {
+            id: rid,
+            created_at: rCreated,
+            updated_at: rUpdated,
+            fio: String(r.fio || ""),
+            license_num: String(r.license_num || ""),
+            car_make: String(r.car_make || ""),
+            car_model: String(r.car_model || ""),
+            plate: normalizePlate(String(r.plate || "")),
+            violation: String(r.violation || ""),
+            inspector_rank: String(r.inspector_rank || ""),
+            inspector_name: String(r.inspector_name || ""),
+            deleted: rDeleted,
+            synced: 1
+          };
+          map.set(rid, newRec);
+          changed++;
+        } else {
+          const exUpd = normalizeTimestamp(ex.updated_at);
+          if (rUpdated > exUpd) {
+            Object.assign(ex, {
+              fio: String(r.fio || ""),
+              license_num: String(r.license_num || ""),
+              car_make: String(r.car_make || ""),
+              car_model: String(r.car_model || ""),
+              plate: normalizePlate(String(r.plate || "")),
+              violation: String(r.violation || ""),
+              inspector_rank: String(r.inspector_rank || ""),
+              inspector_name: String(r.inspector_name || ""),
+              updated_at: rUpdated,
+              deleted: rDeleted,
+              synced: 1
+            });
+            changed++;
+          }
+        }
+      }
+      allRecords = Array.from(map.values());
+      if (changed > 0) saveRecords();
+      return changed;
+    }
+
+    function setSyncBadge(state, text) {
+      const dot = document.getElementById("sync-dot");
+      const lbl = document.getElementById("sync-status-txt");
+      dot.className = "sync-dot" + (state === "ok" ? " ok" : state === "err" ? " err" : "");
+      lbl.textContent = text;
+    }
+
+    async function manualSync(silent = false) {
+      const url = (config.sync_url || "").trim();
+      if (!url) {
+        setSyncBadge("warn", "Локально");
+        if (!silent) showToast("Укажите ссылку на общую базу в Настройках");
+        return;
+      }
+      if (isSyncing) return;
+      isSyncing = true;
+      if (!silent) setSyncBadge("warn", "Синхр...");
+
+      const dept = (config.department_code || "GREENTECH-DPS").trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+
+      try {
+        if (url.includes("firebaseio.com") || url.includes("firebasedatabase.app")) {
+          const base = url.replace(/\/+$/, "");
+          const endpoint = `${base}/departments/${dept}/warnings.json`;
+          const unsynced = allRecords.filter(r => Number(r.synced || 0) === 0);
+          if (unsynced.length > 0) {
+            const patchPayload = {};
+            for (const r of unsynced) {
+              const copy = Object.assign({}, r);
+              delete copy.synced;
+              patchPayload[r.id] = copy;
+            }
+            const pRes = await fetch(endpoint, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(patchPayload)
+            });
+            if (!pRes.ok) throw new Error(`HTTP ${pRes.status}`);
+            unsynced.forEach(r => r.synced = 1);
+            saveRecords();
+          }
+          const gRes = await fetch(endpoint);
+          if (!gRes.ok) throw new Error(`HTTP ${gRes.status}`);
+          const data = await gRes.json();
+          if (data && typeof data === "object") {
+            const list = Array.isArray(data) ? data.filter(Boolean) : Object.values(data);
+            mergeRemoteRecords(list);
+          }
+          setSyncBadge("ok", `Облако (${dept})`);
+          refreshUI();
+          if (!silent) showToast(`✅ Синхронизировано (${dept})`);
+        } else {
+          const cleanRecords = allRecords.map(r => {
+            const c = Object.assign({}, r);
+            delete c.synced;
+            return c;
+          });
+          const payload = JSON.stringify({
+            action: "sync",
+            department: dept,
+            records: cleanRecords
+          });
+          const resp = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: payload
+          });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const resJson = await resp.json();
+          if (resJson && resJson.status === "ok") {
+            allRecords.forEach(r => r.synced = 1);
+            saveRecords();
+            if (Array.isArray(resJson.records)) {
+              mergeRemoteRecords(resJson.records);
+            }
+            setSyncBadge("ok", `Облако (${dept})`);
+            refreshUI();
+            if (!silent) showToast(`✅ База обновлена (${dept})`);
+          } else {
+            throw new Error((resJson && resJson.message) || "Ошибка ответа скрипта");
+          }
+        }
+      } catch (err) {
+        setSyncBadge("err", "Нет связи");
+        if (!silent) showToast(`⚠ Ошибка синхронизации: ${err.message}`);
+      } finally {
+        isSyncing = false;
+      }
+    }
+
+    // ==================== AUDIO ALERTS (WEB AUDIO API) ====================
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function tone(freq, durationMs, delayMs = 0) {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.18, ctx.currentTime + delayMs / 1000);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (delayMs + durationMs) / 1000);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + delayMs / 1000);
+      osc.stop(ctx.currentTime + (delayMs + durationMs) / 1000);
+    }
+
+    function playBeep(isRepeat = false, force = false) {
+      if (!force && !config.sound_enabled) return;
+      try {
+        if (isRepeat) {
+          tone(980, 75, 0);
+          tone(780, 75, 95);
+          tone(1180, 140, 190);
+          if (navigator.vibrate) navigator.vibrate([120, 60, 180]);
+        } else {
+          tone(880, 80, 0);
+          tone(1320, 125, 100);
+          if (navigator.vibrate) navigator.vibrate(80);
+        }
+      } catch (e) {}
+    }
+
+    function play5SecAlarm() {
+      if (!config.sound_enabled) return;
+      let count = 0;
+      const fire = () => {
+        if (count >= 10) return;
+        tone(1150, 180, 0);
+        tone(880, 180, 210);
+        if (navigator.vibrate) navigator.vibrate([200, 150]);
+        count++;
+      };
+      fire();
+      alarmTimer = setInterval(() => {
+        if (count >= 10) {
+          clearInterval(alarmTimer);
+          alarmTimer = null;
+          return;
+        }
+        fire();
+      }, 500);
+    }
+
+    function acknowledgeAlarm() {
+      if (alarmTimer) {
+        clearInterval(alarmTimer);
+        alarmTimer = null;
+      }
+      flashingIds.clear();
+      document.getElementById("alarm-banner").classList.remove("active");
+      renderRecords();
+    }
+
+    // ==================== INSPECTOR MANAGEMENT ====================
+    function getActiveInspector() {
+      if (!config.inspectors || !config.inspectors.length) return null;
+      return config.inspectors.find(i => i.id === config.active_inspector_id) || config.inspectors[0];
+    }
+
+    function renderInspectors() {
+      const selectRank = document.getElementById("new-insp-rank");
+      if (selectRank.options.length === 0) {
+        RANKS.forEach(r => {
+          const opt = document.createElement("option");
+          opt.value = r;
+          opt.textContent = r;
+          if (r === "Лейтенант полиции") opt.selected = true;
+          selectRank.appendChild(opt);
+        });
+      }
+
+      const listEl = document.getElementById("inspectors-list");
+      const active = getActiveInspector();
+      const headerTxt = document.getElementById("header-insp-txt");
+
+      if (active) {
+        headerTxt.textContent = `${shortRank(active.rank)} ${active.name}`;
+      } else {
+        headerTxt.textContent = "Нет экипажа";
+      }
+
+      if (!config.inspectors || config.inspectors.length === 0) {
+        listEl.innerHTML = `<div class="hint-box" style="border-color:#F59E0B; color:#FDE68A;">
+          ⚠ Инспектор не зарегистрирован. Укажите ваше звание и фамилию ниже, чтобы вносить записи в базу.
+        </div>`;
+        return;
+      }
+
+      listEl.innerHTML = config.inspectors.map(insp => {
+        const isSel = active && active.id === insp.id;
+        return `<div class="insp-list-item ${isSel ? "selected" : ""}">
+          <div onclick="selectInspector('${insp.id}')" style="cursor:pointer; flex:1;">
+            <div style="font-weight:700; font-size:13.5px;">${isSel ? "✅ " : ""}${escapeHtml(insp.name)}</div>
+            <div style="font-size:11.5px; color:var(--text-secondary);">${escapeHtml(insp.rank)}</div>
+          </div>
+          <button type="button" class="btn btn-dark btn-sm" onclick="deleteInspector('${insp.id}')">🗑️</button>
+        </div>`;
+      }).join("");
+    }
+
+    function addInspector() {
+      const rank = document.getElementById("new-insp-rank").value;
+      const name = document.getElementById("new-insp-name").value.trim();
+      if (!name) {
+        showToast("Введите фамилию и инициалы инспектора");
+        return;
+      }
+      const id = uuidv4();
+      config.inspectors.push({ id, rank, name });
+      config.active_inspector_id = id;
+      saveConfig();
+      document.getElementById("new-insp-name").value = "";
+      renderInspectors();
+      showToast(`👮 Экипаж выбран: ${shortRank(rank)} ${name}`);
+    }
+
+    function selectInspector(id) {
+      config.active_inspector_id = id;
+      saveConfig();
+      renderInspectors();
+      const active = getActiveInspector();
+      if (active) showToast(`👮 Выбран: ${shortRank(active.rank)} ${active.name}`);
+    }
+
+    function deleteInspector(id) {
+      config.inspectors = config.inspectors.filter(i => i.id !== id);
+      if (config.active_inspector_id === id) {
+        config.active_inspector_id = config.inspectors[0] ? config.inspectors[0].id : "";
+      }
+      saveConfig();
+      renderInspectors();
+    }
+
+    // ==================== FORM & RECIDIVISM DETECTION ====================
+    function findMatchingHistory(fio, lic, plate) {
+      const nFio = normalizeStr(fio);
+      const nLic = normalizeStr(lic);
+      const nPlate = normalizeStr(plate).replace(/\s+/g, "");
+
+      if (nFio.length < 3 && nLic.length < 3 && nPlate.length < 3) return [];
+
+      const active = getActiveRecords();
+      return active.filter(r => {
+        const rFio = normalizeStr(r.fio);
+        const rLic = normalizeStr(r.license_num);
+        const rPlate = normalizeStr(r.plate).replace(/\s+/g, "");
+
+        if (nFio.length >= 3 && (nFio.includes(rFio) || rFio.includes(nFio) || fioMatches(fio, r.fio))) return true;
+        if ((nLic.length >= 3 && nLic === rLic) || licenseMatches(lic, r.license_num)) return true;
+        if (nPlate.length >= 3 && nPlate === rPlate) return true;
+        return false;
+      });
+    }
+
+    function onLicenseInput(el) {
+      const raw = el.value.replace(/\D/g, "").slice(0, 10);
+      let formatted = raw;
+      if (raw.length > 4) {
+        formatted = `${raw.slice(0, 2)} ${raw.slice(2, 4)} ${raw.slice(4)}`;
+      } else if (raw.length > 2) {
+        formatted = `${raw.slice(0, 2)} ${raw.slice(2)}`;
+      }
+      if (raw.length >= 4 && /^[0-9\s]+$/.test(el.value)) {
+        el.value = formatted;
+      }
+      onIdentityChange();
+    }
+
+    function onIdentityChange() {
+      const fio = document.getElementById("inp-fio").value;
+      const lic = document.getElementById("inp-license").value;
+      const plate = document.getElementById("inp-plate").value;
+
+      const [mainP, regP] = formatPlateParts(plate);
+      document.getElementById("plate-main").textContent = mainP;
+      document.getElementById("plate-reg").textContent = regP;
+
+      const box = document.getElementById("recidivism-box");
+      const matches = findMatchingHistory(fio, lic, plate);
+      if (matches.length > 0) {
+        const last = matches[0];
+        box.classList.add("danger");
+        box.innerHTML = `⚠ <b>ПОВТОР! Ранее отпускался: ${matches.length} раз(а).</b><br/>
+          Посл. (${escapeHtml(last.created_at.slice(5, 16))}): ${escapeHtml(last.violation)} (${escapeHtml(last.inspector_name)})`;
+      } else {
+        box.classList.remove("danger");
+        box.textContent = "✓ Введите ФИО, № В/У или ГРЗ для проверки по базе";
+      }
+    }
+
+    function setViolation(text) {
+      document.getElementById("inp-violation").value = text;
+    }
+
+    function clearForm() {
+      document.getElementById("inp-fio").value = "";
+      document.getElementById("inp-license").value = "";
+      document.getElementById("inp-make").value = "";
+      document.getElementById("inp-model").value = "";
+      document.getElementById("inp-plate").value = "";
+      document.getElementById("inp-violation").value = "";
+      onIdentityChange();
+    }
+
+    function submitRecord() {
+      const insp = getActiveInspector();
+      if (!insp) {
+        showToast("⚠ Сначала зарегистрируйте инспектора в Настройках!");
+        switchTab("settings");
+        return;
+      }
+
+      const fio = document.getElementById("inp-fio").value.trim();
+      const lic = document.getElementById("inp-license").value.trim().toUpperCase();
+      const make = document.getElementById("inp-make").value.trim();
+      const model = document.getElementById("inp-model").value.trim();
+      const plate = normalizePlate(document.getElementById("inp-plate").value);
+      const violation = document.getElementById("inp-violation").value.trim();
+
+      if (!fio || !lic || !make || !plate || !violation) {
+        showToast("⚠ Заполните обязательные поля (*)");
+        return;
+      }
+
+      const isRepeat = findMatchingHistory(fio, lic, plate).length > 0;
+      const now = nowFormatted();
+      const rec = {
+        id: uuidv4(),
+        created_at: now,
+        updated_at: now,
+        fio,
+        license_num: lic,
+        car_make: make,
+        car_model: model,
+        plate,
+        violation,
+        inspector_rank: insp.rank,
+        inspector_name: insp.name,
+        deleted: 0,
+        synced: 0
+      };
+
+      allRecords.unshift(rec);
+      saveRecords();
+      playBeep(isRepeat);
+      clearForm();
+      refreshUI();
+      showToast(isRepeat ? "⚠ Повторное нарушение внесено в базу!" : "✅ Запись внесена в базу!");
+      manualSync(true);
+    }
+
+    // ==================== TABLE / LIST RENDER & ACTIONS ====================
+    function computeRepeatCounts(records) {
+      const counts = {};
+      for (const r of records) {
+        const keyLic = normalizeStr(r.license_num);
+        const keyFio = normalizeStr(r.fio);
+        const keyPlate = normalizeStr(r.plate).replace(/\s+/g, "");
+        let total = 0;
+        for (const other of records) {
+          if (
+            (keyLic && keyLic === normalizeStr(other.license_num)) ||
+            licenseMatches(r.license_num, other.license_num) ||
+            (keyFio && keyFio === normalizeStr(other.fio)) ||
+            (keyPlate && keyPlate === normalizeStr(other.plate).replace(/\s+/g, ""))
+          ) {
+            total++;
+          }
+        }
+        counts[r.id] = total;
+      }
+      return counts;
+    }
+
+    function refreshUI() {
+      const active = getActiveRecords();
+      const counts = computeRepeatCounts(active);
+      const todayPrefix = nowFormatted().slice(0, 10);
+
+      const todayCount = active.filter(r => (r.created_at || "").startsWith(todayPrefix)).length;
+      const repeatCount = active.filter(r => (counts[r.id] || 1) > 1).length;
+
+      document.getElementById("stat-total").textContent = active.length;
+      document.getElementById("stat-repeat").textContent = repeatCount;
+      document.getElementById("stat-today").textContent = todayCount;
+      document.getElementById("nav-db-lbl").textContent = `База (${active.length})`;
+      document.getElementById("form-dept-badge").textContent = config.department_code || "GREENTECH-DPS";
+
+      renderRecords(active, counts);
+    }
+
+    function renderRecords(activeList = null, repeatMap = null) {
+      const active = activeList || getActiveRecords();
+      const counts = repeatMap || computeRepeatCounts(active);
+      const q = normalizeStr(document.getElementById("inp-search").value);
+      const onlyRep = document.getElementById("chk-only-repeat").checked;
+
+      const filtered = active.filter(r => {
+        const rep = counts[r.id] || 1;
+        if (onlyRep && rep <= 1) return false;
+        if (!q) return true;
+
+        const hay = [
+          r.fio, r.license_num, r.car_make, r.car_model,
+          r.plate, r.violation, r.inspector_rank, r.inspector_name
+        ].join(" ").toLowerCase();
+
+        const qComp = normalizeLicenseDigits(q);
+        const rLicComp = normalizeLicenseDigits(r.license_num);
+        const licSub = qComp.length >= 4 && rLicComp && rLicComp.includes(qComp);
+        return hay.includes(q) || licSub;
+      });
+
+      document.getElementById("filtered-count-lbl").textContent = `Показано: ${filtered.length}`;
+      const container = document.getElementById("records-container");
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="card" style="text-align:center; color:var(--text-muted); padding:24px;">
+          Записей не найдено
+        </div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(r => {
+        const rep = counts[r.id] || 1;
+        const isRep = rep > 1;
+        const isFlash = flashingIds.has(r.id);
+        const dtShort = (r.created_at || "").slice(5, 16);
+        const carStr = `${r.car_make} ${r.car_model}`.trim();
+
+        return `<div class="record-card ${isRep ? "repeat" : ""} ${isFlash ? "flashing" : ""}" onclick="acknowledgeAlarm()">
+          <div class="rec-top">
+            <div>
+              <span class="badge ${isRep ? "badge-rep" : "badge-ok"}">${isRep ? `⚠ ПОВТОР (${rep})` : "Первичное"}</span>
+              <span style="font-size:11.5px; color:var(--text-muted); margin-left:6px;">${escapeHtml(dtShort)}</span>
+            </div>
+            <span class="badge badge-plate">${escapeHtml(r.plate)}</span>
+          </div>
+          <div class="rec-fio">${escapeHtml(r.fio)}</div>
+          <div class="rec-sub">В/У: <b>${escapeHtml(r.license_num)}</b> • Авто: ${escapeHtml(carStr)}</div>
+          <div class="rec-viol">${escapeHtml(r.violation)}</div>
+          <div class="rec-footer">
+            <span class="rec-insp">👮 ${escapeHtml(shortRank(r.inspector_rank))} ${escapeHtml(r.inspector_name)}</span>
+            <div class="rec-btns">
+              <button type="button" class="btn btn-dark btn-sm" onclick="event.stopPropagation(); openDossier('${r.id}')">📂 Досье</button>
+              <button type="button" class="btn btn-blue btn-sm" onclick="event.stopPropagation(); copyReport('${r.id}')">📋 Рапорт</button>
+              <button type="button" class="btn btn-dark btn-sm" onclick="event.stopPropagation(); deleteRecord('${r.id}')">🗑️</button>
+            </div>
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    function openDossier(id) {
+      const rec = allRecords.find(r => r.id === id);
+      if (!rec) return;
+      const history = findMatchingHistory(rec.fio, rec.license_num, rec.plate);
+
+      document.getElementById("dossier-title").textContent = `ДОСЬЕ: ${rec.fio.toUpperCase()}`;
+      document.getElementById("dossier-meta").innerHTML = `
+        В/У: <b>${escapeHtml(rec.license_num)}</b> | ТС: <b>${escapeHtml(rec.car_make)} ${escapeHtml(rec.car_model)}</b> [${escapeHtml(rec.plate)}]<br/>
+        Всего предупреждений в базе: <b>${history.length}</b>
+      `;
+
+      document.getElementById("dossier-list").innerHTML = history.map((h, idx) => `
+        <div class="dossier-item">
+          <div style="font-weight:700; color:#93C5FD;">#${idx + 1} • ${escapeHtml(h.created_at)}</div>
+          <div>Авто: ${escapeHtml(h.car_make)} ${escapeHtml(h.car_model)} [${escapeHtml(h.plate)}] • В/У: ${escapeHtml(h.license_num)}</div>
+          <div style="margin:4px 0; color:#F8FAFC;"><b>Нарушение:</b> ${escapeHtml(h.violation)}</div>
+          <div style="color:var(--text-secondary);">Вынес: ${escapeHtml(h.inspector_rank)} ${escapeHtml(h.inspector_name)}</div>
+        </div>
+      `).join("");
+
+      document.getElementById("dossier-modal").classList.add("open");
+    }
+
+    function closeDossier() {
+      document.getElementById("dossier-modal").classList.remove("open");
+    }
+
+    function copyReport(id) {
+      const active = getActiveRecords();
+      const counts = computeRepeatCounts(active);
+      const rec = active.find(r => r.id === id);
+      if (!rec) return;
+      const rep = counts[id] || 1;
+
+      const text =
+`[База должников газмяса | ГАИ GreenTech RP]
+Дата/время: ${(rec.created_at || "").slice(0, 16)}
+Водитель: ${rec.fio} (В/У: ${rec.license_num})
+Автомобиль: ${rec.car_make} ${rec.car_model} | ГРЗ: ${rec.plate}
+Нарушение: ${rec.violation}
+Статус: ${rep > 1 ? `ПОВТОРНОЕ (${rep}-й раз)` : "Первичное"}
+Инспектор: ${rec.inspector_rank} ${rec.inspector_name}`;
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast("📋 Готовый рапорт скопирован в буфер!");
+        }).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      showToast("📋 Готовый рапорт скопирован!");
+    }
+
+    function deleteRecord(id) {
+      const rec = allRecords.find(r => r.id === id);
+      if (!rec) return;
+      if (!confirm(`Удалить запись о водителе ${rec.fio} (${rec.plate})?`)) return;
+      rec.deleted = 1;
+      rec.synced = 0;
+      const now = nowFormatted();
+      const bumped = bumpTimestampOneSec(rec.updated_at || now);
+      rec.updated_at = bumped > now ? bumped : now;
+      saveRecords();
+      refreshUI();
+      showToast("🗑️ Запись удалена");
+      manualSync(true);
+    }
+
+    // ==================== ENHANCED OCR IMAGE PREPROCESSING & PARSER ====================
+    function preprocessLicenseImage(imageSource, mode = "red_channel") {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+          const minDim = 1350;
+          const scale = img.width < minDim ? Math.min(2.5, minDim / img.width) : 1;
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const data = imgData.data;
+
+          let sumVal = 0;
+          let sampleCount = 0;
+          for (let i = 0; i < data.length; i += 64) {
+            const r = data[i];
+            const g = data[i + 1];
+            const b = data[i + 2];
+            const v = mode === "red_channel" ? r : (0.299 * r + 0.587 * g + 0.114 * b);
+            sumVal += v;
+            sampleCount++;
+          }
+          const avgBrightness = sampleCount ? sumVal / sampleCount : 180;
+          const whitePoint = Math.max(135, Math.min(220, avgBrightness * 0.94));
+          const blackPoint = Math.max(35, whitePoint * 0.42);
+          const range = Math.max(30, whitePoint - blackPoint);
+
+          for (let i = 0; i < data.length; i += 4) {
+            const r = data[i];
+            const g = data[i + 1];
+            const b = data[i + 2];
+
+            const rawVal = mode === "red_channel"
+              ? (r * 0.85 + g * 0.15)
+              : (0.299 * r + 0.587 * g + 0.114 * b);
+
+            let stretched = ((rawVal - blackPoint) / range) * 255;
+            if (stretched < 0) stretched = 0;
+            if (stretched > 255) stretched = 255;
+
+            data[i] = stretched;
+            data[i + 1] = stretched;
+            data[i + 2] = stretched;
+          }
+
+          ctx.putImageData(imgData, 0, 0);
+          resolve({
+            dataUrl: canvas.toDataURL("image/png"),
+            width: canvas.width,
+            height: canvas.height
+          });
+        };
+        img.onerror = () => resolve({ dataUrl: imageSource, width: 0, height: 0 });
+        img.src = imageSource;
+      });
+    }
+
+    function ocrNormalizeNumericTokens(text) {
+      return String(text || "").replace(/[0-9OОDQIlІ|ZЗЧSБGBВgq]{2,}/g, tok => {
+        if (/\d/.test(tok)) {
+          return tok.split("").map(ch => OCR_DIGIT_MAP[ch] || ch).join("");
+        }
+        return tok;
+      });
+    }
+
+    function extractLicenseFromLineText(text) {
+      if (!text) return ["", ""];
+      const variants = [text, ocrNormalizeNumericTokens(text)];
+      for (const rawV of variants) {
+        const v = rawV.replace(/(?:^|(?<=\s))[5SБ][\.\,\:\)\-\•]\s*(?=[0-9OОDQIlІ|ZЗЧSБGBВgq])/g, "");
+        const vNorm = ocrNormalizeNumericTokens(v);
+
+        const m = vNorm.match(/(?<![\d\+])(\d{2})[\s\-\.\u00A0]*(\d{2})[\s\-\.\u00A0]*(\d{6})(?!\d)/);
+        if (m) {
+          return [`${m[1]} ${m[2]} ${m[3]}`, `${m[1]}${m[2]}${m[3]}`];
+        }
+        const m11 = vNorm.match(/(?:^|(?<=\s))5(\d{2})[\s\-\.\u00A0]*(\d{2})[\s\-\.\u00A0]*(\d{6})(?!\d)/);
+        if (m11) {
+          return [`${m11[1]} ${m11[2]} ${m11[3]}`, `${m11[1]}${m11[2]}${m11[3]}`];
+        }
+      }
+      return ["", ""];
+    }
+
+    function capitalizeFioWords(str) {
+      return String(str || "")
+        .split(/\s+/)
+        .filter(w => w.replace(/-/g, "").length >= 2)
+        .map(word =>
+          word.split("-")
+            .map(part => part ? part[0].toUpperCase() + part.slice(1).toLowerCase() : "")
+            .join("-")
+        )
+        .join(" ")
+        .trim();
+    }
+
+    function parseDriversLicenseText(rawText, ocrLines = null, imgMeta = null) {
+      let rawLineStrings = [];
+      if (Array.isArray(ocrLines) && ocrLines.length && imgMeta && imgMeta.width > 0) {
+        rawLineStrings = ocrLines
+          .filter(l => {
+            if (!l || !l.text || !l.text.trim()) return false;
+            if (l.bbox && l.bbox.x1 < imgMeta.width * 0.30 && l.bbox.y0 > imgMeta.height * 0.25) {
+              return false;
+            }
+            return true;
+          })
+          .map(l => l.text.trim());
+      }
+      if (!rawLineStrings.length) {
+        rawLineStrings = String(rawText || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      }
+
+      const lines = [];
+      for (const l of rawLineStrings) {
+        const splitMerged = l.replace(/\s+(?=2[\.\,\:\)]\s*[А-ЯЁа-яёA-Za-z]{2,})/g, "\n").split("\n");
+        for (const sub of splitMerged) {
+          if (sub.trim()) lines.push(sub.trim());
+        }
+      }
+
+      if (!lines.length) return null;
+
+      const headerStems = [
+        "ВОДИТ", "ДИТЕЛЬ", "ТЕЛЬСК", "УДОСТ", "ДОСТОВ", "СТОВЕР", "ВЕРЕНИ",
+        "PERMIS", "CONDUIR", "DRIVER", "LICENSE"
+      ];
+      const noiseStems = [
+        "GREENTECH", "ROLEPLAY", "SERVER", "СЕРВЕР", "УБРАТЬ", "НАЖМИТЕ",
+        "КАТЕГОР", "СТАЖ", "ВЫДАН", "ДЕЙСТВИТ", "ПОДПИС"
+      ];
+      const stopSectionStems = [
+        "ОБЛ", "OBL", "КРАЙ", "KRAY", "РЕСП", "RESP", "ГОРОД", "GOROD",
+        "НИЖЕГОРОД", "NIZHEGOROD", "МОСКОВ", "АРЗАМАС", "ЮЖН", "БАТЫРЕВ", "ЛЫТКАРИН",
+        "ГИБДД", "GIBDD", "RUS"
+      ];
+
+      const isHeaderLine = up => headerStems.some(st => up.includes(st));
+      const isNoiseLine = up => noiseStems.some(st => up.includes(st));
+      const isStopSection = up => stopSectionStems.some(st => up.includes(st));
+
+      const joinedUpper = lines.join(" ").toUpperCase();
+      const hasCardMarkers =
+        isHeaderLine(joinedUpper) ||
+        isStopSection(joinedUpper) ||
+        lines.some(l => /^[125][\.\,\:\)\s]/.test(l));
+
+      let headerIdx = lines.findIndex(l => isHeaderLine(l.toUpperCase()));
+      const licCandidates = [];
+      lines.forEach(l => { if (/^[5SБ][\.\,\:\)\s]/.test(l)) licCandidates.push(l); });
+      if (headerIdx >= 0) {
+        for (let i = headerIdx; i < lines.length; i++) licCandidates.push(lines[i]);
+      }
+      lines.forEach(l => { if (!licCandidates.includes(l)) licCandidates.push(l); });
+      licCandidates.push(lines.join(" "));
+
+      let licFormatted = "";
+      let licCompact = "";
+      for (const c of licCandidates) {
+        const [fmt, cmp] = extractLicenseFromLineText(c);
+        if (cmp) {
+          licFormatted = fmt;
+          licCompact = cmp;
+          break;
+        }
+      }
+
+      if (!hasCardMarkers && !licCompact) return null;
+
+      let anchoredLastName = "";
+      let anchoredFirstPat = "";
+      const cyrNameLines = [];
+      const latNameLines = [];
+
+      const startIdx = headerIdx >= 0 ? headerIdx + 1 : 0;
+      for (let i = startIdx; i < lines.length; i++) {
+        const rawT = lines[i];
+        const upT = rawT.toUpperCase();
+
+        if (isHeaderLine(upT) || isNoiseLine(upT)) continue;
+
+        if (/\b\d{2}[\.\,]\d{2}[\.\,]\d{4}\b/.test(rawT)) break;
+        if (/^[34589][a-cа-с]?[\.\,\:\)]/.test(rawT)) break;
+        const [, rowLic] = extractLicenseFromLineText(rawT);
+        if (rowLic) break;
+        if (isStopSection(upT)) break;
+
+        const isItem1 = /^[1lI|][\.\,\:\)\s]+/.test(rawT);
+        const isItem2 = /^[2Z][\.\,\:\)\s]+/.test(rawT);
+
+        const stripped = rawT.replace(/^\s*[12lI|Z][\.\,\:\)\-]?\s*/, "").trim();
+        if (!stripped) continue;
+
+        const cyrOnly = stripped.replace(/[^А-ЯЁа-яё\s-]/g, " ").replace(/\s+/g, " ").trim();
+        const latOnly = stripped.replace(/[^A-Za-z\s-]/g, " ").replace(/\s+/g, " ").trim();
+
+        const cyrAlphaLen = cyrOnly.replace(/[^А-ЯЁа-яё]/g, "").length;
+        const latAlphaLen = latOnly.replace(/[^A-Za-z]/g, "").length;
+
+        if (cyrAlphaLen >= 2 && cyrAlphaLen >= latAlphaLen) {
+          const cleanCyr = capitalizeFioWords(cyrOnly);
+          if (cleanCyr) {
+            if (isItem1 && !anchoredLastName) {
+              anchoredLastName = cleanCyr;
+            } else if (isItem2 && !anchoredFirstPat) {
+              anchoredFirstPat = cleanCyr;
+            }
+            cyrNameLines.push(cleanCyr);
+          }
+        } else if (latAlphaLen >= 2) {
+          const cleanLat = capitalizeFioWords(latOnly);
+          if (cleanLat) {
+            latNameLines.push(cleanLat);
+          }
+        }
+
+        if ((anchoredLastName && anchoredFirstPat) || (cyrNameLines.length >= 2 && latNameLines.length >= 2)) {
+          break;
+        }
+      }
+
+      let lastName = "";
+      let firstName = "";
+      let patronymic = "";
+
+      if (anchoredLastName || anchoredFirstPat) {
+        if (anchoredLastName) {
+          const p1 = anchoredLastName.split(/\s+/);
+          lastName = p1[0] || "";
+          if (p1.length >= 2) firstName = p1[1];
+          if (p1.length >= 3) patronymic = p1[2];
+        }
+        if (anchoredFirstPat) {
+          const p2 = anchoredFirstPat.split(/\s+/);
+          if (!firstName && p2.length >= 1) firstName = p2[0];
+          if (!patronymic && p2.length >= 2) patronymic = p2[1];
+        }
+        if (!lastName && cyrNameLines.length >= 1) {
+          lastName = cyrNameLines[0].split(/\s+/)[0] || "";
+        }
+        if (!firstName && cyrNameLines.length >= 2) {
+          const p2 = cyrNameLines[1].split(/\s+/);
+          firstName = p2[0] || "";
+          patronymic = p2[1] || "";
+        }
+      } else {
+        const src = cyrNameLines.length ? cyrNameLines : latNameLines.map(l => capitalizeFioWords(transliterateLatToRu(l)));
+        if (src.length >= 1) {
+          const p1 = src[0].split(/\s+/);
+          lastName = p1[0] || "";
+          if (p1.length >= 2) firstName = p1[1];
+          if (p1.length >= 3) patronymic = p1[2];
+        }
+        if (src.length >= 2) {
+          const p2 = src[1].split(/\s+/);
+          if (!firstName && p2.length >= 1) firstName = p2[0];
+          if (!patronymic && p2.length >= 2) patronymic = p2[1];
+        }
+      }
+
+      if ((!lastName || !firstName) && latNameLines.length > 0) {
+        const latConverted = latNameLines.map(l => capitalizeFioWords(transliterateLatToRu(l)));
+        if (!lastName && latConverted[0]) {
+          lastName = latConverted[0].split(/\s+/)[0] || "";
+        }
+        if (!firstName && latConverted[1]) {
+          const p2 = latConverted[1].split(/\s+/);
+          firstName = p2[0] || "";
+          if (!patronymic && p2[1]) patronymic = p2[1];
+        }
+      }
+
+      const fullFio = [lastName, firstName, patronymic].filter(Boolean).join(" ").trim();
+      if (!fullFio && !licCompact) return null;
+
+      return {
+        fio: fullFio,
+        license_formatted: licFormatted,
+        license_compact: licCompact
+      };
+    }
+
+    function triggerQuickOcr(mode) {
+      if (mode === "camera") {
+        document.getElementById("file-ocr-camera").click();
+      } else {
+        document.getElementById("file-ocr-gallery").click();
+      }
+    }
+
+    async function toggleLiveCamera() {
+      const video = document.getElementById("ocr-video");
+      const img = document.getElementById("ocr-preview-img");
+      const placeholder = document.getElementById("camera-placeholder");
+      const guide = document.getElementById("camera-guide");
+      const btnToggle = document.getElementById("btn-toggle-cam");
+      const btnSnap = document.getElementById("btn-snap-cam");
+
+      if (liveStream) {
+        liveStream.getTracks().forEach(t => t.stop());
+        liveStream = null;
+        video.style.display = "none";
+        guide.style.display = "none";
+        placeholder.style.display = "block";
+        btnToggle.textContent = "📹 Включить камеру";
+        btnSnap.style.display = "none";
+        return;
+      }
+
+      try {
+        liveStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: false
+        });
+        video.srcObject = liveStream;
+        img.style.display = "none";
+        placeholder.style.display = "none";
+        video.style.display = "block";
+        guide.style.display = "flex";
+        btnToggle.textContent = "⏹ Выключить камеру";
+        btnSnap.style.display = "inline-flex";
+      } catch (err) {
+        showToast("⚠ Нет доступа к камере. Используйте кнопку «Выбрать фото»");
+        document.getElementById("file-ocr-camera").click();
+      }
+    }
+
+    function captureFromLiveCamera() {
+      const video = document.getElementById("ocr-video");
+      if (!video || !video.videoWidth) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const dataUrl = canvas.toDataURL("image/png");
+      const img = document.getElementById("ocr-preview-img");
+      img.src = dataUrl;
+      img.style.display = "block";
+      video.style.display = "none";
+      document.getElementById("camera-guide").style.display = "none";
+
+      if (liveStream) {
+        liveStream.getTracks().forEach(t => t.stop());
+        liveStream = null;
+        document.getElementById("btn-toggle-cam").textContent = "📹 Включить камеру";
+        document.getElementById("btn-snap-cam").style.display = "none";
+      }
+      runOcrOnImage(dataUrl);
+    }
+
+    function handleOcrFile(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        const dataUrl = e.target.result;
+        switchTab("ocr");
+        const img = document.getElementById("ocr-preview-img");
+        img.src = dataUrl;
+        img.style.display = "block";
+        document.getElementById("ocr-video").style.display = "none";
+        document.getElementById("camera-placeholder").style.display = "none";
+        document.getElementById("camera-guide").style.display = "none";
+        runOcrOnImage(dataUrl);
+      };
+      reader.readAsDataURL(file);
+      event.target.value = "";
+    }
+
+    async function runOcrOnImage(imageSrc) {
+      const prog = document.getElementById("ocr-progress");
+      const resBox = document.getElementById("ocr-result-box");
+      resBox.style.display = "none";
+
+      if (typeof Tesseract === "undefined") {
+        prog.textContent = "⚠ Модуль OCR ещё загружается или нет интернета. Проверьте подключение и повторите.";
+        showToast("⚠ OCR-движок недоступен без интернета");
+        return;
+      }
+
+      prog.textContent = "⏳ Очистка фона карточки В/У и повышение чёткости...";
+      try {
+        const prepRed = await preprocessLicenseImage(imageSrc, "red_channel");
+        const res1 = await Tesseract.recognize(prepRed.dataUrl, "rus+eng", {
+          logger: m => {
+            if (m.status === "recognizing text") {
+              prog.textContent = `⏳ Сканирование карточки В/У: ${Math.round((m.progress || 0) * 100)}%`;
+            }
+          }
+        });
+
+        let parsed = parseDriversLicenseText(
+          (res1 && res1.data && res1.data.text) || "",
+          res1 && res1.data && res1.data.lines,
+          prepRed
+        );
+
+        const needSecondPass =
+          !parsed ||
+          !parsed.fio ||
+          parsed.fio.split(/\s+/).length < 2 ||
+          !parsed.license_compact ||
+          parsed.license_compact.length < 10;
+
+        if (needSecondPass) {
+          prog.textContent = "⏳ Уточнение распознавания (дополнительный проход)...";
+          const prepGray = await preprocessLicenseImage(imageSrc, "grayscale");
+          const res2 = await Tesseract.recognize(prepGray.dataUrl, "rus+eng", {
+            logger: m => {
+              if (m.status === "recognizing text") {
+                prog.textContent = `⏳ Уточнение данных В/У: ${Math.round((m.progress || 0) * 100)}%`;
+              }
+            }
+          });
+          const parsed2 = parseDriversLicenseText(
+            (res2 && res2.data && res2.data.text) || "",
+            res2 && res2.data && res2.data.lines,
+            prepGray
+          );
+
+          if (parsed2) {
+            if (!parsed) {
+              parsed = parsed2;
+            } else {
+              const words1 = parsed.fio ? parsed.fio.split(/\s+/).length : 0;
+              const words2 = parsed2.fio ? parsed2.fio.split(/\s+/).length : 0;
+              if (words2 > words1) parsed.fio = parsed2.fio;
+              if ((!parsed.license_compact || parsed.license_compact.length < 10) && parsed2.license_compact) {
+                parsed.license_formatted = parsed2.license_formatted;
+                parsed.license_compact = parsed2.license_compact;
+              }
+            }
+          }
+        }
+
+        if (!parsed) {
+          prog.textContent = "❌ Карточка В/У не распознана. Поднесите камеру ближе и сфотографируйте чётче.";
+          showToast("Карточка В/У не найдена на снимке");
+          return;
+        }
+
+        lastOcrParsed = parsed;
+        prog.textContent = "✅ Водительское удостоверение успешно считано!";
+        resBox.style.display = "block";
+
+        const fioDisp = parsed.fio || "—";
+        const licDisp = parsed.license_formatted || parsed.license_compact || "—";
+        document.getElementById("ocr-parsed-text").innerHTML = `ФИО: ${escapeHtml(fioDisp)}<br/>№ В/У: ${escapeHtml(licDisp)}`;
+
+        if (parsed.fio) {
+          document.getElementById("inp-fio").value = parsed.fio;
+        }
+        if (licDisp !== "—") {
+          document.getElementById("inp-license").value = licDisp;
+        }
+        onIdentityChange();
+
+        const active = getActiveRecords();
+        const matches = active.filter(r => {
+          const byLic = parsed.license_compact && licenseMatches(parsed.license_compact, r.license_num);
+          const byFio = parsed.fio && fioMatches(parsed.fio, r.fio);
+          return byLic || byFio;
+        });
+
+        const matchEl = document.getElementById("ocr-match-status");
+        if (matches.length > 0) {
+          const last = matches[0];
+          matchEl.innerHTML = `<span style="color:#FCA5A5; font-weight:800;">🚨 СОВПАДЕНИЕ В БАЗЕ (${matches.length} раз)!</span><br/>
+            Посл.: ${escapeHtml(last.created_at.slice(5, 16))} — ${escapeHtml(last.violation)}`;
+
+          flashingIds = new Set(matches.map(m => m.id));
+          renderRecords();
+
+          const banner = document.getElementById("alarm-banner");
+          document.getElementById("alarm-body").innerHTML =
+            `Водитель: <b>${escapeHtml(fioDisp)}</b> | В/У: <b>${escapeHtml(licDisp)}</b><br/>` +
+            `Ранее предупреждался: <b>${matches.length} раз(а)</b>. Посл.: ${escapeHtml(last.violation)}`;
+          banner.classList.add("active");
+          play5SecAlarm();
+        } else {
+          matchEl.innerHTML = `<span style="color:#6EE7B7; font-weight:700;">✓ В базе должников не числится (первичная проверка).</span>`;
+          playBeep(false);
+        }
+      } catch (err) {
+        prog.textContent = `❌ Ошибка сканера: ${err.message}`;
+      }
+    }
+
+    function transferOcrToForm() {
+      if (!lastOcrParsed) return;
+      if (lastOcrParsed.fio) document.getElementById("inp-fio").value = lastOcrParsed.fio;
+      const lic = lastOcrParsed.license_formatted || lastOcrParsed.license_compact;
+      if (lic) document.getElementById("inp-license").value = lic;
+      onIdentityChange();
+      switchTab("form");
+      showToast("📝 Данные В/У перенесены в форму");
+    }
+
+    // ==================== SETTINGS, EXPORT & SHARE ====================
+    function renderSettings() {
+      document.getElementById("cfg-sync-url").value = config.sync_url || "";
+      document.getElementById("cfg-dept-code").value = config.department_code || "GREENTECH-DPS";
+      document.getElementById("cfg-sound").checked = config.sound_enabled !== false;
+      renderInspectors();
+    }
+
+    function saveCloudSettings() {
+      config.sync_url = document.getElementById("cfg-sync-url").value.trim();
+      config.department_code = document.getElementById("cfg-dept-code").value.trim() || "GREENTECH-DPS";
+      saveConfig();
+      refreshUI();
+      manualSync(false);
+    }
+
+    function saveSoundPref() {
+      config.sound_enabled = document.getElementById("cfg-sound").checked;
+      saveConfig();
+    }
+
+    function shareConfigCode() {
+      const payload = JSON.stringify({
+        sync_url: config.sync_url || "",
+        department_code: config.department_code || "GREENTECH-DPS"
+      });
+      const code = "GAI_CFG:" + btoa(unescape(encodeURIComponent(payload)));
+      fallbackCopy(code);
+      showToast("🔗 Код настройки скопирован! Отправьте его коллегам");
+    }
+
+    function importConfigCode() {
+      const raw = prompt("Вставьте код настройки (начинается с GAI_CFG:) или ссылку на Google Apps Script:");
+      if (!raw) return;
+      const trimmed = raw.trim();
+      if (trimmed.startsWith("GAI_CFG:")) {
+        try {
+          const jsonStr = decodeURIComponent(escape(atob(trimmed.slice(8))));
+          const obj = JSON.parse(jsonStr);
+          if (obj.sync_url !== undefined) config.sync_url = obj.sync_url;
+          if (obj.department_code) config.department_code = obj.department_code;
+          saveConfig();
+          renderSettings();
+          refreshUI();
+          manualSync(false);
+          return;
+        } catch (e) {
+          showToast("❌ Неверный формат кода настройки");
+          return;
+        }
+      }
+      if (trimmed.startsWith("http")) {
+        config.sync_url = trimmed;
+        saveConfig();
+        renderSettings();
+        manualSync(false);
+      }
+    }
+
+    function exportCsv() {
+      const active = getActiveRecords();
+      if (!active.length) {
+        showToast("Нет записей для экспорта");
+        return;
+      }
+      const header = ["Дата и время", "ФИО водителя", "Номер В/У", "Марка", "Модель", "ГРЗ", "Нарушение", "Звание инспектора", "Фамилия инспектора"];
+      const esc = v => `"${String(v || "").replace(/"/g, '""')}"`;
+      const rows = [header.map(esc).join(";")];
+      for (const r of active) {
+        rows.push([
+          r.created_at, r.fio, r.license_num, r.car_make, r.car_model,
+          r.plate, r.violation, r.inspector_rank, r.inspector_name
+        ].map(esc).join(";"));
+      }
+      const blob = new Blob(["\uFEFF" + rows.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+      downloadBlob(blob, `GIBDD_Warnings_${nowFormatted().slice(0, 10)}.csv`);
+      showToast("📤 CSV файл выгружен");
+    }
+
+    function exportBackupJson() {
+      const blob = new Blob([JSON.stringify({ config, records: allRecords }, null, 2)], { type: "application/json" });
+      downloadBlob(blob, `GIBDD_Backup_${nowFormatted().slice(0, 10)}.json`);
+      showToast("💾 Резервная копия сохранена");
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    // ==================== NAVIGATION & HELPERS ====================
+    function switchTab(tabName) {
+      document.querySelectorAll(".tab-page").forEach(el => el.classList.remove("active"));
+      document.querySelectorAll(".nav-item").forEach(el => el.classList.remove("active"));
+      document.getElementById(`tab-${tabName}`).classList.add("active");
+      document.getElementById(`nav-${tabName}`).classList.add("active");
+      if (tabName === "db") renderRecords();
+      if (tabName === "settings") renderSettings();
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // ==================== BOOTSTRAP ====================
+    window.addEventListener("DOMContentLoaded", () => {
+      loadState();
+      renderSettings();
+      refreshUI();
+      onIdentityChange();
+
+      if (config.sync_url) {
+        manualSync(true);
+      }
+      setInterval(() => {
+        if (config.sync_url && document.visibilityState === "visible") {
+          manualSync(true);
+        }
+      }, 20000);
+    });
+  </script>
+</body>
+</html>
